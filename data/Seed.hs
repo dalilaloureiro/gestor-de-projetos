@@ -2,9 +2,7 @@
 
 module Seed
   ( membros
-  , tarefasSprint1
-  , tarefasSprint2
-  , sprints
+  , tarefasProjeto
   , projeto
   , estadoInicial
   ) where
@@ -20,35 +18,23 @@ membros =
   , Member 4 "David"
   ]
 
--- Tarefas do Sprint 1
-tarefasSprint1 :: [Task]
-tarefasSprint1 =
+-- Tarefas do projeto
+tarefasProjeto :: [Task]
+tarefasProjeto =
   [ Task 1 "Configurar repositório" "Inicializar repo Git e CI" Done 3 (Just 1) []
   , Task 2 "Criar modelo de domínio" "Definir ADTs e records em Model.hs" Done 3 (Just 1) []
   , Task 3 "Implementar Domain.hs" "Funções puras: consultas, filtros, progresso" InProgress 3 (Just 1) []
   , Task 4 "Escrever testes" "Testes unitários para Domain.hs" ToDo 2 (Just 2) [3]
   , Task 5 "Configurar persistência" "Leitura/escrita de ficheiros em Persistence.hs" ToDo 2 (Just 4) []
-  ]
-
--- Tarefas do Sprint 2
-tarefasSprint2 :: [Task]
-tarefasSprint2 =
-  [ Task 6 "Implementar Parsing.hs" "Parsing de ficheiros e entrada do utilizador" ToDo 3 (Just 1) []
-  , Task 7 "Implementar Reports.hs" "Relatórios de sprint, projeto e membro" ToDo 2 (Just 3) [6]
+  , Task 6 "Implementar Parsing.hs" "Parsing de ficheiros e entrada do utilizador" ToDo 3 (Just 1) []
+  , Task 7 "Implementar Reports.hs" "Relatórios de projeto" ToDo 2 (Just 3) [6]
   , Task 8 "Interface de terminal" "Menu textual em Main.hs" ToDo 2 (Just 4) [6]
   , Task 9 "Corrigir bug no parsing" "Parsing falha com datas inválidas" ToDo 4 (Just 2) []
   ]
 
--- Sprints
-sprints :: [Sprint]
-sprints =
-  [ Sprint 1 "Sprint 1 - Fundação" "2024-11-01" "2024-11-14" tarefasSprint1
-  , Sprint 2 "Sprint 2 - Funcionalidades" "2024-11-15" "2024-11-28" tarefasSprint2
-  ]
-
 -- Projeto principal
 projeto :: Project
-projeto = Project 1 "gestor-de-projetos" "Sistema de gestão de projetos em Haskell" membros sprints
+projeto = Project 1 "gestor-de-projetos" "Sistema de gestão de projetos em Haskell" membros tarefasProjeto
 
 -- Lista inicial de projetos
 estadoInicial :: [Project]

@@ -2,9 +2,9 @@
 
 ## 1. Problema
 
-Equipas pequenas organizam os projetos em folhas de cálculo e listas soltas. Quando o trabalho cresce, deixa de ser possível ver ao mesmo tempo o estado das tarefas, a prioridade de cada uma, o que está bloqueado à espera de outra tarefa e quanto já avançou o sprint.
+Equipas pequenas organizam os projetos em folhas de cálculo e listas soltas. Quando o trabalho cresce, deixa de ser possível ver ao mesmo tempo o estado das tarefas, a prioridade de cada uma, o que está bloqueado à espera de outra tarefa e quanto já avançou o projeto.
 
-O **gestor-de-projetos** é uma aplicação de linha de comandos, escrita em Haskell, que junta essa informação num sítio só. Guarda projetos, sprints e tarefas e aplica as regras que a equipa define sobre eles: em que estado pode entrar uma tarefa, que prioridade tem, de que outras tarefas depende. A partir daí, mostra o estado do trabalho em relatórios de sprint, de projeto e de membro.
+O **gestor-de-projetos** é uma aplicação de linha de comandos, escrita em Haskell, que junta essa informação num sítio só. Guarda projetos, tarefas e membros e aplica as regras que a equipa define sobre eles: em que estado pode entrar uma tarefa, que prioridade tem, de que outras tarefas depende. A partir daí, mostra o estado do trabalho num relatório de projeto.
 
 ## 2. Objetivos
 
@@ -17,29 +17,26 @@ O **gestor-de-projetos** é uma aplicação de linha de comandos, escrita em Has
 
 ## 3. Funcionalidades
 
-> **Nota:** esta lista descreve o âmbito completo do projeto. Na Fase 1 está implementado apenas o subconjunto descrito na secção 6: modelo de domínio, consultas, listagens, filtros, progresso e deteção de bloqueios. Tudo o resto está marcado como Fase 2/3.
+> **Nota:** esta lista descreve o âmbito completo do projeto. Na Fase 1 está implementado apenas o subconjunto descrito na secção 6: modelo de domínio, consultas, filtros, progresso e deteção de bloqueios. Tudo o resto está marcado como Fase 2/3.
 
 ### 3.1 Gestão de entidades
 - Criar, listar e consultar **projetos**.
-- Criar, listar e consultar **sprints** associados a um projeto.
-- Criar, listar e consultar **tarefas** associadas a um sprint.
+- Criar, listar e consultar **tarefas** associadas a um projeto.
 - Atribuir tarefas a membros da equipa.
 
 ### 3.2 Regras de domínio
 - Transição de estados de tarefa com validação (`ToDo → InProgress → Review → Done`, com regras explícitas).
-- Cálculo de prioridade efetiva (prioridade base + proximidade do prazo).
+- Cálculo de progresso de projeto (percentagem de tarefas concluídas).
 - Deteção de tarefas **bloqueadas** (dependências não concluídas).
-- Cálculo de progresso de sprint e de projeto (percentagem de tarefas concluídas, pontos, etc.).
+- Validação de dependências de tarefas (`Either`).
 
 ### 3.3 Consulta e filtragem
-- Filtrar tarefas por estado, prioridade, responsável ou sprint.
+- Filtrar tarefas por estado, prioridade ou responsável.
 - Pesquisar tarefas por texto no título/descrição.
 - Listar tarefas atribuídas a um membro.
 
 ### 3.4 Relatórios
-- Relatório de sprint: tarefas por estado, progresso, tarefas bloqueadas.
-- Relatório de projeto: progresso global, distribuição por prioridade.
-- Relatório de membro: carga de trabalho e tarefas em curso.
+- Relatório de projeto: progresso, tarefas por estado e tarefas bloqueadas.
 
 ### 3.5 Persistência e IO
 - Carregar estado a partir de ficheiro no arranque.
@@ -51,31 +48,31 @@ O **gestor-de-projetos** é uma aplicação de linha de comandos, escrita em Has
 
 ## 4. Exemplo de fluxo
 
-Este exemplo descreve a utilização prevista para a Fase 3, sobre os dados de demonstração (`data/Seed.hs`), que têm dois sprints. As regras que aparecem no percurso já estão implementadas no núcleo; falta a interface que as põe a funcionar.
+Este exemplo descreve a utilização prevista para a Fase 3, sobre os dados de demonstração (`data/Seed.hs`), que têm um projeto com nove tarefas. As regras que aparecem no percurso já estão implementadas no núcleo; falta a interface que as põe a funcionar.
 
 ```mermaid
 flowchart TD
     A["Arranque"] --> B{"Existe ficheiro de estado?"}
     B -- não --> C["Carrega dados de demonstração"]
     B -- sim --> D["Carrega estado guardado"]
-    C --> E["Projeto e sprints"]
+    C --> E["Projeto e tarefas"]
     D --> E
-    E --> F["Sprint 1: 40%<br/>2 de 5 Done"]
-    F --> G["Tarefas do sprint<br/>#4 bloqueada por #3"]
+    E --> F["Projeto: 22%<br/>2 de 9 Done"]
+    F --> G["Tarefa #4 bloqueada por #3"]
     G --> H["#4 para InProgress<br/>recusado"]
     H --> I["#3: InProgress → Review → Done"]
-    I --> J["Sprint 1: 60%<br/>#4 desbloqueada"]
-    J --> K["Relatório de sprint"]
+    I --> J["Projeto: 33%<br/>#4 desbloqueada"]
+    J --> K["Relatório de projeto"]
     K --> L["Saída<br/>estado guardado"]
 ```
 
 1. Ao arrancar, a aplicação procura o ficheiro de estado. Se ainda não existir, carrega os dados de demonstração.
-2. O utilizador escolhe o projeto `gestor-de-projetos` e vê os dois sprints. O Sprint 1 está a 40%, porque duas das cinco tarefas já estão `Done`. O Sprint 2 está a 0%.
-3. Dentro do Sprint 1 pede a lista de tarefas. Cada linha mostra o título, o estado, a prioridade e o responsável. A tarefa `Escrever testes` aparece marcada como bloqueada: depende de `Implementar Domain.hs`, que ainda está `InProgress`.
+2. O utilizador escolhe o projeto `gestor-de-projetos` e vê as tarefas. O projeto está a 22%, porque duas das nove tarefas já estão `Done`.
+3. Pede a lista de tarefas. Cada linha mostra o título, o estado, a prioridade e o responsável. A tarefa `Escrever testes` aparece marcada como bloqueada: depende de `Implementar Domain.hs`, que ainda está `InProgress`.
 4. Tenta avançar `Escrever testes` para `InProgress`. A aplicação recusa, porque a dependência não está concluída.
-5. Volta a `Implementar Domain.hs` e conduz o estado até ao fim: `InProgress` → `Review` → `Done`. O progresso do sprint passa a 60%.
+5. Volta a `Implementar Domain.hs` e conduz o estado até ao fim: `InProgress` → `Review` → `Done`. O progresso do projeto sobe.
 6. `Escrever testes` deixa de estar bloqueada e já aceita a transição para `InProgress`.
-7. Pede o relatório de sprint e vê a contagem por estado, a percentagem concluída e a lista de tarefas bloqueadas.
+7. Pede o relatório de projeto e vê a contagem por estado, a percentagem concluída e a lista de tarefas bloqueadas.
 8. Sai. A aplicação guarda o estado no ficheiro, para a execução seguinte continuar daqui.
 
 A regra de transição recusa saltos (`ToDo` → `Done`) e recuos (`Review` → `InProgress`), e a mensagem de erro indica qual foi a transição pedida.
@@ -84,13 +81,13 @@ A regra de transição recusa saltos (`ToDo` → `Done`) e recuos (`Review` → 
 
 | Conceito | Onde aparece no projeto |
 |---|---|
-| **ADTs e records** | `TaskStatus`, `Member`, `Task`, `Sprint`, `Project`.|
+| **ADTs e records** | `TaskStatus`, `Member`, `Task`, `Project`. |
 | **Pattern matching** | Transições de estado, formatação de relatórios, parsing. |
-| **Recursão** | Percorrer listas de projetos/sprints/tarefas, deteção de dependências (possivelmente recursiva), cálculo de progresso. |
+| **Recursão** | Percorrer listas de projetos/tarefas, deteção de dependências (possivelmente recursiva), cálculo de progresso. |
 | **Funções de ordem superior** | Fase 2: filtros combináveis e critérios de ordenação. |
 | **`map` / `filter` / `fold`** | Fase 1: `filter` em `filterByStatus`/`filterByPriority`/`filterByAssignee`. Fase 2: pipelines e `fold`. |
 | **Composição** | Fase 2: pipelines de filtragem e formatação. |
-| **`Maybe`** | Pesquisa de tarefas/projetos/sprints/membros por ID; tarefa sem responsável. |
+| **`Maybe`** | Pesquisa de tarefas/projetos/membros por ID; tarefa sem responsável. |
 | **`Either`** | Fase 2: validação de transições de estado e criação de entidades; Fase 3: parsing de ficheiros. |
 | **IO separado do núcleo** | Módulo `Domain` puro; módulo `Main`/`IO` apenas para interação e persistência. |
 | **Modularização** | `Model`, `Domain`, `Parsing`, `Persistence`, `Reports`, `Main`. |
@@ -101,8 +98,8 @@ A regra de transição recusa saltos (`ToDo` → `Done`) e recuos (`Review` → 
 ### Fase 1: modelação e núcleo funcional (concluída)
 - Definir `Model.hs` com ADTs e records principais.
 - Estrutura inicial do repositório e módulos (`Parsing`, `Persistence`, `Reports` como stubs com assinaturas).
-- Funções puras essenciais: consultas por ID, listagens, filtros, cálculo de progresso e deteção de bloqueios.
-- Recursão justificada: `progressSprint`, `progressProject`, `isBlocked`.
+- Funções puras essenciais: consultas por ID, filtros, cálculo de progresso e deteção de bloqueios.
+- Recursão justificada: `progressProject`, `isBlocked`.
 - Dados de teste pequenos (`data/Seed.hs`) e suite HUnit (`test/Spec.hs`).
 - `README.md`, `docs/modelo.md`, `docs/dados_teste.md`, `docs/guiao_fase1.md` e histórico Git.
 
@@ -111,13 +108,14 @@ A regra de transição recusa saltos (`ToDo` → `Done`) e recuos (`Review` → 
 - Introduzir HOF, pipelines com `map`/`filter`/`fold` e composição.
 - Tratamento explícito com `Maybe`/`Either`.
 - Testes de casos normais, limites e erros.
+- Relatório puro de projeto em `Reports.hs`.
 - Separação crescente entre lógica funcional e IO.
 - Atualização de README e documentação.
 
 ### Fase 3: aplicação final, apresentação e defesa
 - Aplicação integrada e executável com menu textual.
 - Leitura/escrita de ficheiros integradas com parsing e validação seguros.
-- Relatórios completos.
+- Relatório completo.
 - Modularização final (`Model`, `Domain`, `Parsing`, `Persistence`, `Reports`, `Main`).
 - Conjunto de testes das funcionalidades principais.
 - `README.md` final e relatório técnico.
@@ -134,11 +132,11 @@ gestor-de-projetos/
 │   ├── Domain.hs       -- núcleo funcional puro (Fases 1 e 2)
 │   ├── Parsing.hs      -- stub (Fase 3)
 │   ├── Persistence.hs  -- stub (Fase 3)
-│   └── Reports.hs      -- stub (formatação na Fase 2)
+│   └── Reports.hs      -- relatório puro de projeto (Fase 2)
 ├── app/
 │   └── Main.hs         -- ponto de entrada mínimo
 ├── test/
-│   └── Spec.hs         -- suite HUnit (29 casos)
+│   └── Spec.hs         -- suite HUnit
 ├── data/
 │   └── Seed.hs         -- dados de demonstração (compilados com os testes)
 └── docs/

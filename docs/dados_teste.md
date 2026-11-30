@@ -6,7 +6,7 @@ Este ficheiro documenta o conjunto de dados de demonstração usado para validar
 
 Os dados de teste foram desenhados para cobrir:
 
-- projeto com membros e sprints distintos
+- projeto com membros e tarefas distintas
 - tarefas em diferentes estados
 - prioridades variadas
 - dependências entre tarefas
@@ -17,10 +17,9 @@ Os dados de teste foram desenhados para cobrir:
 ### Projeto principal
 - Nome: `gestor-de-projetos`
 - Membros: Alice, Bob, Carol, David
-- 2 sprints: Sprint 1 e Sprint 2
+- 9 tarefas num único projeto
 
-### Sprint 1
-Tarefas:
+### Tarefas do projeto
 
 1. `Configurar repositório`  
    - Estado: `Done`
@@ -51,9 +50,6 @@ Tarefas:
    - Prioridade: `2` (`Medium`)
    - Responsável: David
    - Sem dependências
-
-### Sprint 2
-Tarefas:
 
 6. `Implementar Parsing.hs`  
    - Estado: `ToDo`
@@ -90,20 +86,18 @@ Tarefas:
 - dependências entre tarefas
 
 ### Casos limite
-- sprint vazio (podendo ser criado em testes de progresso)
-- todas as tarefas concluídas no sprint
+- projeto sem tarefas (podendo ser criado em testes de progresso)
 - tarefa bloqueada por dependência não concluída
 - tarefa inexistente em consultas por ID
 
 ## Como estes dados ajudam os testes
 
-O ficheiro `data/Seed.hs` é compilado com a suite de testes (`cabal test`), pelo que os dados de demonstração são verificados a cada build. O módulo `Seed` exporta `membros`, `tarefasSprint1`, `tarefasSprint2`, `sprints`, `projeto` e `estadoInicial`.
+O ficheiro `data/Seed.hs` é compilado com a suite de testes (`cabal test`), pelo que os dados de demonstração são verificados a cada build. O módulo `Seed` exporta `membros`, `tarefasProjeto`, `projeto` e `estadoInicial`.
 
 Os dados permitem validar diretamente:
 
-- `findProject` / `findSprint` / `findTask` / `findMember`
+- `findProject` / `findTask` / `findMember`
 - `filterByStatus` / `filterByPriority` / `filterByAssignee`
-- `progressSprint`
 - `progressProject`
 - `isBlocked`
 
@@ -111,13 +105,11 @@ Os dados permitem validar diretamente:
 
 | Expressão | Resultado |
 |---|---|
-| `progressSprint` (Sprint 1) | `40.0` (2 de 5 tarefas `Done`) |
-| `progressSprint` (Sprint 2) | `0.0` (0 de 4 tarefas `Done`) |
-| `progressProject` | `20.0` (média de 40% e 0%) |
-| `isBlocked 4` (Sprint 1) | `True` (depende da tarefa 3, `InProgress`) |
-| `isBlocked 3` (Sprint 1) | `False` (sem dependências) |
-| `filterByStatus Done` (Sprint 1) | 2 tarefas |
-| `filterByPriority 3` (Sprint 1) | 3 tarefas |
-| `filterByAssignee 1` (Sprint 1) | 3 tarefas (Alice) |
+| `progressProject` | `2/9 ≈ 22.2%` (2 de 9 tarefas `Done`) |
+| `isBlocked 4` | `True` (depende da tarefa 3, `InProgress`) |
+| `isBlocked 3` | `False` (sem dependências) |
+| `filterByStatus Done` | 2 tarefas |
+| `filterByPriority 3` | 4 tarefas |
+| `filterByAssignee 1` | 4 tarefas (Alice) |
 
 A combinação de tarefas concluídas, em progresso e por fazer funciona como base para demonstrar o comportamento real do domínio em Haskell.

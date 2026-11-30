@@ -3,12 +3,12 @@ Module      : Spec
 Description : Suite de testes para o núcleo funcional (Domain e Reports)
 
 Testes das funções puras principais:
-- Consultas (findProject, findSprint, findTask, findMember)
+- Consultas (findProject, findTask, findMember)
 - Filtros (por estado, prioridade e responsável)
-- Recursão justificada: progressSprint, progressProject, isBlocked
+- Recursão justificada: progressProject, isBlocked
 - Formatação (showStatus, showPriority)
-- Predicados, filtros HOF e pipelines (Fase 2)
-- Relatórios puros de sprint e de membro (Fase 2)
+- Pipelines (taskTitles, taskTitlesByStatus, tasksOfMember)
+- Relatório puro de projeto (projectReport)
 - Situações de erro: Left e Nothing
 - Dados de demonstração (módulo Seed) usados como cenário real
 
@@ -38,29 +38,11 @@ testMember2 = Member 2 "Bob"
 testProject :: Project
 testProject = Project 1 "Projeto Teste" "Descrição" [testMember1, testMember2] []
 
-testSprint :: Sprint
-testSprint = Sprint 1 "Sprint 1" "2024-01-01" "2024-01-14" []
-
 testTaskTodo :: Task
 testTaskTodo = Task 1 "Tarefa 1" "Desc" ToDo 2 Nothing []
 
 testTaskDone :: Task
 testTaskDone = Task 2 "Tarefa 2" "Desc" Done 3 Nothing []
-
--- Acesso aos dados de demonstração (o seed tem sempre 2 sprints)
-seedSprint1 :: Sprint
-seedSprint1 = firstSprint sprints
-  where
-    firstSprint :: [Sprint] -> Sprint
-    firstSprint (s:_) = s
-    firstSprint []    = error "Seed sem sprints"
-
-seedSprint2 :: Sprint
-seedSprint2 = secondSprint sprints
-  where
-    secondSprint :: [Sprint] -> Sprint
-    secondSprint (_:s:_) = s
-    secondSprint _       = error "Seed sem o segundo sprint"
 
 -- Testes ---------------------------------------------------------------------
 
@@ -70,17 +52,11 @@ testFindProject = TestCase $ do
   assertEqual "findProject existente" (Just testProject) (Domain.findProject 1 projectList)
   assertEqual "findProject inexistente" Nothing (Domain.findProject 999 projectList)
 
-testFindSprint :: Test
-testFindSprint = TestCase $ do
-  let proj = testProject { projectSprints = [testSprint] }
-  assertEqual "findSprint existente" (Just testSprint) (Domain.findSprint 1 proj)
-  assertEqual "findSprint inexistente" Nothing (Domain.findSprint 999 proj)
-
 testFindTask :: Test
 testFindTask = TestCase $ do
-  let sprint = testSprint { sprintTasks = [testTaskTodo, testTaskDone] }
-  assertEqual "findTask existente" (Just testTaskTodo) (Domain.findTask 1 sprint)
-  assertEqual "findTask inexistente" Nothing (Domain.findTask 999 sprint)
+  let proj = testProject { projectTasks = [testTaskTodo, testTaskDone] }
+  assertEqual "findTask existente" (Just testTaskTodo) (Domain.findTask 1 proj)
+  assertEqual "findTask inexistente" Nothing (Domain.findTask 999 proj)
 
 testFindMember :: Test
 testFindMember = TestCase $ do
@@ -106,21 +82,6 @@ testFilterByAssignee = TestCase $ do
   let tasks = [taskAssigned, testTaskDone]
   assertEqual "filterByAssignee 1" [taskAssigned] (Domain.filterByAssignee 1 tasks)
   assertEqual "filterByAssignee 999" [] (Domain.filterByAssignee 999 tasks)
-
-testEffectivePriority :: Test
-testEffectivePriority = TestCase $ do
-  assertEqual "mais de três dias mantém prioridade"
-    2 (Domain.effectivePriority testTaskTodo 4)
-  assertEqual "três dias sobe Medium para High"
-    3 (Domain.effectivePriority testTaskTodo 3)
-  assertEqual "prioridade 1 sobe para 2"
-    2 (Domain.effectivePriority (testTaskTodo { taskPriority = 1 }) 2)
-  assertEqual "prioridade 3 sobe para 4"
-    4 (Domain.effectivePriority (testTaskTodo { taskPriority = 3 }) 1)
-  assertEqual "4 não sobe acima de 4"
-    4 (Domain.effectivePriority (testTaskTodo { taskPriority = 4 }) 0)
-  assertEqual "tarefa atrasada também satisfaz dias restantes <= 3"
-    3 (Domain.effectivePriority testTaskTodo (-1))
 
 testTransitionTask :: Test
 testTransitionTask = TestCase $ do
@@ -161,7 +122,7 @@ testTotalPriorityScore = TestCase $ do
         , testTaskTodo { taskPriority = 3 }
         , testTaskTodo { taskPriority = 4 }
         ]
-  assertEqual "soma os pontos das quatro prioridades" 10
+  assertEqual "soma as prioridades das quatro tarefas" 10
     (Domain.totalPriorityScore tasks)
   assertEqual "lista vazia tem pontuação zero" 0
     (Domain.totalPriorityScore [])
@@ -180,32 +141,15 @@ testValidateDependencies = TestCase $ do
     (Left "ID de dependência inexistente: 99")
     (Domain.validateDependencies [2, 99] tasks)
 
-testProgressSprintEmpty :: Test
-testProgressSprintEmpty = TestCase $ do
-  let sprint = testSprint { sprintTasks = [] }
-  assertEqual "progressSprint vazio" 0.0 (Domain.progressSprint sprint)
-
-testProgressSprintAllDone :: Test
-testProgressSprintAllDone = TestCase $ do
-  let sprint = testSprint { sprintTasks = [testTaskDone, testTaskDone { taskId = 3 }] }
-  assertEqual "progressSprint todas Done" 100.0 (Domain.progressSprint sprint)
-
-testProgressSprintMixed :: Test
-testProgressSprintMixed = TestCase $ do
-  let sprint = testSprint { sprintTasks = [testTaskTodo, testTaskDone] }
-  assertEqual "progressSprint 50%" 50.0 (Domain.progressSprint sprint)
-
 testProgressProject :: Test
 testProgressProject = TestCase $ do
-  let sprint1 = testSprint { sprintId = 1, sprintTasks = [testTaskDone] }
-  let sprint2 = testSprint { sprintId = 2, sprintTasks = [testTaskTodo] }
-  let proj = testProject { projectSprints = [sprint1, sprint2] }
-  -- progressProject = média dos sprints: (100 + 0) / 2 = 50
+  let proj = testProject { projectTasks = [testTaskDone, testTaskTodo] }
+  -- 1 de 2 concluído -> 50%
   assertEqual "progressProject" 50.0 (Domain.progressProject proj)
 
 testProgressProjectEmpty :: Test
 testProgressProjectEmpty = TestCase $ do
-  assertEqual "progressProject sem sprints" 0.0 (Domain.progressProject testProject)
+  assertEqual "progressProject sem tarefas" 0.0 (Domain.progressProject testProject)
 
 testIsBlockedNoDeps :: Test
 testIsBlockedNoDeps = TestCase $ do
@@ -247,37 +191,31 @@ testShowStatusAndPriority = TestCase $ do
 testSeedFind :: Test
 testSeedFind = TestCase $ do
   assertEqual "seed: findProject 1" (Just projeto) (Domain.findProject 1 estadoInicial)
-  assertEqual "seed: findSprint 2" (Just seedSprint2) (Domain.findSprint 2 projeto)
-  assertEqual "seed: findTask 4 no Sprint 1" (Just (tarefasSprint1 !! 3)) (Domain.findTask 4 seedSprint1)
+  assertEqual "seed: findTask 4" (Just (tarefasProjeto !! 3)) (Domain.findTask 4 projeto)
   assertEqual "seed: findMember 4" (Just (membros !! 3)) (Domain.findMember 4 projeto)
-
-testSeedProgressSprint :: Test
-testSeedProgressSprint = TestCase $ do
-  -- Sprint 1: 2 tarefas Done em 5 -> 40%
-  assertEqual "seed: progressSprint 1" 40.0 (Domain.progressSprint seedSprint1)
-  -- Sprint 2: 0 tarefas Done em 4 -> 0%
-  assertEqual "seed: progressSprint 2" 0.0 (Domain.progressSprint seedSprint2)
 
 testSeedProgressProject :: Test
 testSeedProgressProject = TestCase $ do
-  -- média de 40% e 0% -> 20%
-  assertEqual "seed: progressProject" 20.0 (Domain.progressProject projeto)
+  let total = length tarefasProjeto
+      done = length (filter ((== Done) . taskStatus) tarefasProjeto)
+      expected = fromIntegral done / fromIntegral total * 100
+  assertEqual "seed: progressProject" expected (Domain.progressProject projeto)
 
 testSeedBlocked :: Test
 testSeedBlocked = TestCase $ do
   -- tarefa 4 depende da 3, que está InProgress -> bloqueada
-  assertBool "seed: tarefa 4 bloqueada" (Domain.isBlocked 4 tarefasSprint1)
+  assertBool "seed: tarefa 4 bloqueada" (Domain.isBlocked 4 tarefasProjeto)
   -- tarefa 3 não tem dependências -> não bloqueada
-  assertBool "seed: tarefa 3 desbloqueada" (not (Domain.isBlocked 3 tarefasSprint1))
+  assertBool "seed: tarefa 3 desbloqueada" (not (Domain.isBlocked 3 tarefasProjeto))
 
 testSeedFilters :: Test
 testSeedFilters = TestCase $ do
-  assertEqual "seed: filtro Done" 2 (length (Domain.filterByStatus Done tarefasSprint1))
-  assertEqual "seed: filtro 3 (High)" 3 (length (Domain.filterByPriority 3 tarefasSprint1))
-  assertEqual "seed: filtro Alice" 3 (length (Domain.filterByAssignee 1 tarefasSprint1))
-  assertEqual "seed: filtro inexistente" [] (Domain.filterByAssignee 99 tarefasSprint1)
+  assertEqual "seed: filtro Done" 2 (length (Domain.filterByStatus Done tarefasProjeto))
+  assertEqual "seed: filtro 3 (High)" 4 (length (Domain.filterByPriority 3 tarefasProjeto))
+  assertEqual "seed: filtro Alice" 4 (length (Domain.filterByAssignee 1 tarefasProjeto))
+  assertEqual "seed: filtro inexistente" [] (Domain.filterByAssignee 99 tarefasProjeto)
 
--- Fase 2: predicados, filtros HOF e pipelines ---------------------------------
+-- Fase 2: pipelines ----------------------------------------------------------
 
 testPipelines :: Test
 testPipelines = TestCase $ do
@@ -290,27 +228,16 @@ testPipelines = TestCase $ do
   assertEqual "taskTitlesByStatus sem resultados" []
     (Domain.taskTitlesByStatus Review tasks)
 
-testProjectTasks :: Test
-testProjectTasks = TestCase $ do
+testTasksOfMember :: Test
+testTasksOfMember = TestCase $ do
   let mine1 = testTaskTodo { taskAssignee = Just 1 }
   let mine2 = testTaskDone { taskAssignee = Just 1 }
-  let proj = testProject
-        { projectSprints =
-            [ testSprint { sprintTasks = [mine1] }
-            , testSprint { sprintId = 2, sprintTasks = [mine2] }
-            ]
-        }
-  assertEqual "projectTasks junta os sprints por ordem" [mine1, mine2]
-    (Domain.projectTasks proj)
-  assertEqual "projeto sem sprints não tem tarefas" []
-    (Domain.projectTasks testProject)
-  assertEqual "projeto com sprint vazio não tem tarefas" []
-    (Domain.projectTasks testProject { projectSprints = [testSprint] })
-  assertEqual "tasksOfMember percorre todos os sprints" [mine1, mine2]
+  let proj = testProject { projectTasks = [mine1, mine2] }
+  assertEqual "tasksOfMember percorre as tarefas do projeto" [mine1, mine2]
     (Domain.tasksOfMember 1 proj)
   assertEqual "membro sem tarefas" [] (Domain.tasksOfMember 2 proj)
 
--- Fase 2: relatórios puros ----------------------------------------------------
+-- Fase 2: relatório puro -----------------------------------------------------
 
 testFormatPercentage :: Test
 testFormatPercentage = TestCase $ do
@@ -327,91 +254,15 @@ testFormatTaskLine = TestCase $ do
     "#2 Tarefa 2 | Done | prioridade: High | responsável: membro #1"
     (Reports.formatTaskLine testTaskDone { taskAssignee = Just 1 })
 
-testSprintReportEmpty :: Test
-testSprintReportEmpty = TestCase $ do
-  assertEqual "relatório de sprint vazio"
-    (unlines
-      [ "== Sprint 1 (2024-01-01 a 2024-01-14) =="
-      , "Progresso: 0.0%"
-      , ""
-      , "Tarefas por estado:"
-      , "ToDo (0)"
-      , "  (nenhuma)"
-      , "InProgress (0)"
-      , "  (nenhuma)"
-      , "Review (0)"
-      , "  (nenhuma)"
-      , "Done (0)"
-      , "  (nenhuma)"
-      , ""
-      , "Tarefas bloqueadas:"
-      , "  (nenhuma)"
-      ])
-    (Reports.sprintReport testSprint)
+testProjectReport :: Test
+testProjectReport = TestCase $ do
+  let proj = testProject { projectTasks = [testTaskTodo, testTaskDone] }
+  let report = Reports.projectReport proj
+  assertBool "progresso a 50%" ("Progresso: 50.0%" `isInfixOf` report)
+  assertBool "conta tarefa ToDo" ("ToDo (1)" `isInfixOf` report)
+  assertBool "conta tarefa Done" ("Done (1)" `isInfixOf` report)
 
-testSprintReportAllDone :: Test
-testSprintReportAllDone = TestCase $ do
-  let sprint = testSprint { sprintTasks = [testTaskDone] }
-  let report = Reports.sprintReport sprint
-  assertBool "progresso a 100%" ("Progresso: 100.0%" `isInfixOf` report)
-  assertBool "conta a tarefa concluída" ("Done (1)" `isInfixOf` report)
-  assertEqual "nenhuma bloqueada" "  (nenhuma)\n"
-    (Reports.sprintBlockedTasks sprint (sprintTasks sprint))
-
-testSprintBlockedTasks :: Test
-testSprintBlockedTasks = TestCase $ do
-  let blocked = testTaskTodo { taskDependsOn = [2, 99] }
-  let pending = testTaskTodo { taskId = 2, taskTitle = "Tarefa 2" }
-  let sprint = testSprint { sprintTasks = [blocked, pending] }
-  assertEqual "indica as dependências pendentes e inexistentes"
-    "  #1 Tarefa 1 (à espera de: #2, #99)\n"
-    (Reports.sprintBlockedTasks sprint (sprintTasks sprint))
-
-testMemberReport :: Test
-testMemberReport = TestCase $ do
-  let active = testTaskTodo { taskStatus = InProgress, taskAssignee = Just 1 }
-  let finished = testTaskDone { taskAssignee = Just 1 }
-  let proj = testProject
-        { projectSprints = [testSprint { sprintTasks = [active, finished] }] }
-  assertEqual "relatório com tarefas em curso e concluídas"
-    (unlines
-      [ "== Alice =="
-      , "Carga de trabalho:"
-      , "  ToDo: 0"
-      , "  InProgress: 1"
-      , "  Review: 0"
-      , "  Done: 1"
-      , "  Total: 2"
-      , ""
-      , "Tarefas em curso:"
-      , "  " ++ Reports.formatTaskLine active
-      ])
-    (Reports.memberReport 1 proj)
-
-testMemberReportNoTasks :: Test
-testMemberReportNoTasks = TestCase $ do
-  assertEqual "membro sem tarefas"
-    (unlines
-      [ "== Bob =="
-      , "Carga de trabalho:"
-      , "  ToDo: 0"
-      , "  InProgress: 0"
-      , "  Review: 0"
-      , "  Done: 0"
-      , "  Total: 0"
-      , ""
-      , "Tarefas em curso:"
-      , "  (nenhuma)"
-      ])
-    (Reports.memberReport 2 testProject)
-
--- Fase 2: situações de erro ---------------------------------------------------
-
-testMemberReportUnknown :: Test
-testMemberReportUnknown = TestCase $ do
-  assertEqual "membro inexistente"
-    "Membro #999 não encontrado no projeto.\n"
-    (Reports.memberReport 999 testProject)
+-- Fase 2: situações de erro --------------------------------------------------
 
 testTransitionErrors :: Test
 testTransitionErrors = TestCase $ do
@@ -448,9 +299,7 @@ testAllInvalidTransitions = TestCase $ do
 testNothingOnEmpty :: Test
 testNothingOnEmpty = TestCase $ do
   assertEqual "findProject em lista vazia" Nothing (Domain.findProject 1 [])
-  assertEqual "findSprint em projeto sem sprints" Nothing
-    (Domain.findSprint 1 testProject)
-  assertEqual "findTask em sprint vazio" Nothing (Domain.findTask 1 testSprint)
+  assertEqual "findTask em projeto sem tarefas" Nothing (Domain.findTask 1 testProject)
   assertEqual "findMember em projeto sem membros" Nothing
     (Domain.findMember 1 testProject { projectMembers = [] })
 
@@ -459,20 +308,15 @@ testNothingOnEmpty = TestCase $ do
 tests :: Test
 tests = TestList
   [ testFindProject
-  , testFindSprint
   , testFindTask
   , testFindMember
   , testFilterByStatus
   , testFilterByPriority
   , testFilterByAssignee
-  , testEffectivePriority
   , testTransitionTask
   , testCountByStatus
   , testTotalPriorityScore
   , testValidateDependencies
-  , testProgressSprintEmpty
-  , testProgressSprintAllDone
-  , testProgressSprintMixed
   , testProgressProject
   , testProgressProjectEmpty
   , testIsBlockedNoDeps
@@ -482,20 +326,14 @@ tests = TestList
   , testIsBlockedMissingTask
   , testShowStatusAndPriority
   , testSeedFind
-  , testSeedProgressSprint
   , testSeedProgressProject
   , testSeedBlocked
   , testSeedFilters
   , testPipelines
-  , testProjectTasks
+  , testTasksOfMember
   , testFormatPercentage
   , testFormatTaskLine
-  , testSprintReportEmpty
-  , testSprintReportAllDone
-  , testSprintBlockedTasks
-  , testMemberReport
-  , testMemberReportNoTasks
-  , testMemberReportUnknown
+  , testProjectReport
   , testTransitionErrors
   , testDependencyErrors
   , testNothingOnEmpty

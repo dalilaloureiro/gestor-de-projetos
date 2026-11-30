@@ -9,13 +9,13 @@ cabal build all
 cabal test
 ```
 
-Mostrar que o build passa sem warnings e que a suite termina em `PASS` (24 testes).
+Mostrar que o build passa sem warnings e que a suite termina em `PASS` (31 testes).
 
 ## 1. Modelo de domínio — `src/Model.hs` (1 min)
 
-- `TaskStatus` e `Priority`: sum types com `Eq`, `Show`, `Read`, `Enum`, `Bounded`.
-- `Member`, `Task`, `Sprint`, `Project`: records que agregam o domínio.
-- Relações: `Project → [Sprint]`, `Sprint → [Task]`, `Task → Maybe MemberId`, `Task → [TaskId]`.
+- `TaskStatus` e `Priority`: sum types e type synonym com `Eq`, `Show`, `Read`, `Enum`, `Bounded`.
+- `Member`, `Task`, `Project`: records que agregam o domínio.
+- Relações: `Project → [Member]`, `Project → [Task]`, `Task → Maybe MemberId`, `Task → [TaskId]`.
 - Justificação das decisões: `docs/modelo.md`.
 
 ## 2. Estrutura do projeto — `gestor-de-projetos.cabal` (30 s)
@@ -35,10 +35,10 @@ cabal repl
 > import Domain
 > import Seed
 > findProject 1 estadoInicial
-> findTask 4 (sprints !! 0)
-> filterByStatus Done tarefasSprint1
-> filterByPriority High tarefasSprint1
-> filterByAssignee 1 tarefasSprint1
+> findTask 4 projeto
+> filterByStatus Done tarefasProjeto
+> filterByPriority 3 tarefasProjeto
+> filterByAssignee 1 tarefasProjeto
 > showStatus InProgress
 ```
 
@@ -46,33 +46,31 @@ Pontos a referir: assinaturas explícitas, `Maybe` nas consultas, `filter` com p
 
 ## 4. Recursão justificada — `src/Domain.hs` (1 min 30 s)
 
-Três funções recursivas, cada uma com comentário a justificar a recursão:
+Funções recursivas, cada uma com comentário a justificar a recursão:
 
 | Função | Recursão sobre |
 |---|---|
-| `progressSprint` (+ `countDoneAndTotal`) | lista de tarefas |
-| `progressProject` (+ `sumSprintProgress`) | lista de sprints |
+| `progressProject` (+ `countDoneAndTotal`) | lista de tarefas |
 | `isBlocked` (+ `pendingDependencies`) | lista de dependências |
 
 Demonstração sobre o seed:
 
 ```
-> progressSprint (sprints !! 0)   -- 40.0
-> progressProject projeto         -- 20.0
-> isBlocked 4 tarefasSprint1      -- True
-> isBlocked 3 tarefasSprint1      -- False
+> progressProject projeto         -- ~22.2% (2 de 9 concluídas)
+> isBlocked 4 tarefasProjeto      -- True (depende da tarefa 3, InProgress)
+> isBlocked 3 tarefasProjeto      -- False (sem dependências)
 ```
 
 ## 5. Dados de teste — `data/Seed.hs` (30 s)
 
-- 1 projeto, 2 sprints, 9 tarefas, 4 membros.
+- 1 projeto, 9 tarefas, 4 membros.
 - O módulo `Seed` é compilado com a suite de testes, por isso os dados nunca ficam desatualizados.
 - Cenários cobertos: `docs/dados_teste.md`.
 
 ## 6. Testes — `test/Spec.hs` (30 s)
 
-- 24 casos HUnit: consultas existentes e inexistentes, listagens, filtros, progresso (sprint vazio, todas `Done`, misto), bloqueios (sem dependências, dependência `Done`, pendente, inexistente) e formatação.
-- Metade dos testes usa os dados do `Seed`, a outra metade fixtures mínimos para casos limite.
+- 31 casos HUnit: consultas existentes e inexistentes, filtros, progresso (projeto sem tarefas, todas `Done`), bloqueios (sem dependências, dependência `Done`, pendente, inexistente) e formatação.
+- Parte dos testes usa os dados do `Seed`, a outra parte fixtures mínimos para casos limite.
 
 ## Perguntas previsíveis do professor
 
