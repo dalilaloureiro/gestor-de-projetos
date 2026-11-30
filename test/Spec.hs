@@ -49,14 +49,18 @@ testTaskDone = Task 2 "Tarefa 2" "Desc" Done 3 Nothing []
 
 -- Acesso aos dados de demonstração (o seed tem sempre 2 sprints)
 seedSprint1 :: Sprint
-seedSprint1 = case sprints of
-  (s:_) -> s
-  []    -> error "Seed sem sprints"
+seedSprint1 = firstSprint sprints
+  where
+    firstSprint :: [Sprint] -> Sprint
+    firstSprint (s:_) = s
+    firstSprint []    = error "Seed sem sprints"
 
 seedSprint2 :: Sprint
-seedSprint2 = case sprints of
-  (_:s:_) -> s
-  _       -> error "Seed sem o segundo sprint"
+seedSprint2 = secondSprint sprints
+  where
+    secondSprint :: [Sprint] -> Sprint
+    secondSprint (_:s:_) = s
+    secondSprint _       = error "Seed sem o segundo sprint"
 
 -- Testes ---------------------------------------------------------------------
 

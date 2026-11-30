@@ -123,7 +123,7 @@ isAssignee mid = (== Just mid) . taskAssignee
 --   HOF: recebe uma lista de funções e devolve uma função. Sem predicados,
 --   qualquer tarefa é aceite.
 matchesAll :: [Task -> Bool] -> Task -> Bool
-matchesAll predicates task = all ($ task) predicates
+matchesAll predicates task = all (\p -> p task) predicates
 
 -- Filtros ---------------------------------------------------------------------
 
@@ -262,10 +262,11 @@ countDoneAndTotal (t:ts) =
 --   Justificação: recursão sobre a lista de sprints do projeto,
 --   reutilizando 'progressSprint' para cada sprint.
 progressProject :: Project -> Double
-progressProject project =
-  case sumSprintProgress (projectSprints project) of
-    (_, 0) -> 0.0
-    (total, count) -> total / fromIntegral count
+progressProject project = averageProgress (sumSprintProgress (projectSprints project))
+  where
+    averageProgress :: (Double, Int) -> Double
+    averageProgress (_, 0) = 0.0
+    averageProgress (total, count) = total / fromIntegral count
 
 -- | Percorre recursivamente os sprints para somar o progresso e contar quantos existem.
 sumSprintProgress :: [Sprint] -> (Double, Int)
