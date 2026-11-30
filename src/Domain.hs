@@ -20,18 +20,11 @@ module Domain
   , findSprint
   , findTask
   , findMember
-    -- * Listagens
-  , listProjects
-  , listSprintsOfProject
-  , listTasksOfSprint
-  , listMembersOfProject
     -- * Predicados combináveis
   , isStatus
   , isPriority
   , isAssignee
-  , matchesAll
     -- * Filtros
-  , filterBy
   , filterByStatus
   , filterByPriority
   , filterByAssignee
@@ -63,6 +56,7 @@ module Domain
   ) where
 
 import Data.List (find)
+import Data.Maybe (isNothing)
 import Model
 
 -- Consultas básicas -----------------------------------------------------------
@@ -77,29 +71,11 @@ findSprint sid project = find ((== sid) . sprintId) (projectSprints project)
 
 -- | Encontra uma tarefa por ID dentro de um sprint
 findTask :: TaskId -> Sprint -> Maybe Task
-findTask tid sprint = find ((== tid) . taskId) (sprintTasks sprint)
+findTask tid = findTaskById tid . sprintTasks
 
 -- | Encontra um membro por ID dentro de um projeto
 findMember :: MemberId -> Project -> Maybe Member
 findMember mid project = find ((== mid) . memberId) (projectMembers project)
-
--- Listagens -------------------------------------------------------------------
-
--- | Lista todos os projetos
-listProjects :: [Project] -> [Project]
-listProjects = id
-
--- | Lista sprints de um projeto
-listSprintsOfProject :: Project -> [Sprint]
-listSprintsOfProject = projectSprints
-
--- | Lista tarefas de um sprint
-listTasksOfSprint :: Sprint -> [Task]
-listTasksOfSprint = sprintTasks
-
--- | Lista membros de um projeto
-listMembersOfProject :: Project -> [Member]
-listMembersOfProject = projectMembers
 
 -- Predicados ------------------------------------------------------------------
 
@@ -119,32 +95,19 @@ isPriority priority = (== priority) . taskPriority
 isAssignee :: MemberId -> Task -> Bool
 isAssignee mid = (== Just mid) . taskAssignee
 
--- | Combina vários predicados num só: a tarefa tem de satisfazer todos.
---   HOF: recebe uma lista de funções e devolve uma função. Sem predicados,
---   qualquer tarefa é aceite.
-matchesAll :: [Task -> Bool] -> Task -> Bool
-matchesAll predicates task = all (\p -> p task) predicates
-
 -- Filtros ---------------------------------------------------------------------
 
--- | Filtro genérico: o critério é recebido como função (HOF).
-filterBy :: (Task -> Bool) -> [Task] -> [Task]
-filterBy = filter
-
 -- | Filtra tarefas por estado.
---   Composição: 'isStatus' constrói o predicado que 'filterBy' aplica.
 filterByStatus :: TaskStatus -> [Task] -> [Task]
-filterByStatus = filterBy . isStatus
+filterByStatus status = filter (isStatus status)
 
 -- | Filtra tarefas por prioridade.
---   Composição de 'filterBy' com 'isPriority', sem repetir a travessia da lista.
 filterByPriority :: Priority -> [Task] -> [Task]
-filterByPriority = filterBy . isPriority
+filterByPriority priority = filter (isPriority priority)
 
 -- | Filtra tarefas por responsável.
---   Composição de 'filterBy' com 'isAssignee': só muda o critério.
 filterByAssignee :: MemberId -> [Task] -> [Task]
-filterByAssignee = filterBy . isAssignee
+filterByAssignee mid = filter (isAssignee mid)
 
 -- Pipelines de transformação --------------------------------------------------
 
@@ -210,13 +173,8 @@ validateDependencies depIds allTasks = check (missingDependencies depIds allTask
 
 -- | IDs de dependência que não correspondem a nenhuma tarefa existente.
 missingDependencies :: [TaskId] -> [Task] -> [TaskId]
-missingDependencies [] _ = []
-missingDependencies (depId : depIds) allTasks
-  | noTask (findTaskById depId allTasks) = depId : missingDependencies depIds allTasks
-  | otherwise = missingDependencies depIds allTasks
-  where
-    noTask Nothing = True
-    noTask (Just _) = False
+missingDependencies depIds allTasks =
+  filter (\depId -> isNothing (findTaskById depId allTasks)) depIds
 
 -- | Conta tarefas num estado específico percorrendo a lista com foldr.
 countByStatus :: TaskStatus -> [Task] -> Int

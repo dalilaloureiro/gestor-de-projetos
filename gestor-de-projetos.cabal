@@ -32,8 +32,6 @@ library
                      , Persistence
                      , Reports
   build-depends:       base >= 4.14 && < 5
-                     , containers >= 0.6
-                     , text >= 1.2
 
 executable gestor-de-projetos
   import:              common-opts
@@ -41,7 +39,6 @@ executable gestor-de-projetos
   main-is:             Main.hs
   build-depends:       base >= 4.14 && < 5
                      , gestor-de-projetos
-                     , text >= 1.2
 
 test-suite test-suite
   import:              common-opts

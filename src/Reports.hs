@@ -72,7 +72,7 @@ sprintTasksByStatus sprint = concatMap section [minBound .. maxBound]
 --   Pipeline: 'filter' escolhe as bloqueadas e 'map' formata cada uma.
 sprintBlockedTasks :: Sprint -> [Task] -> String
 sprintBlockedTasks sprint allTasks =
-  unlines . indentList . map blockedLine . filterBy blocked $ sprintTasks sprint
+  unlines . indentList . map blockedLine . filter blocked $ sprintTasks sprint
   where
     blocked :: Task -> Bool
     blocked = (`isBlocked` allTasks) . taskId
@@ -135,11 +135,11 @@ memberWorkload mid project =
     totalLine = "Total: " ++ show (length tasks)
 
 -- | Tarefas ativas (InProgress, Review) de um membro.
---   Pipeline por composição: 'filterBy' seleciona as ativas, 'map' transforma
+--   Pipeline por composição: 'filter' seleciona as ativas, 'map' transforma
 --   cada tarefa numa linha e 'unlines' junta as linhas.
 memberActiveTasks :: MemberId -> Project -> String
 memberActiveTasks mid =
-  unlines . indentList . map formatTaskLine . filterBy isActive . tasksOfMember mid
+  unlines . indentList . map formatTaskLine . filter isActive . tasksOfMember mid
   where
     isActive :: Task -> Bool
     isActive = (`elem` [InProgress, Review]) . taskStatus

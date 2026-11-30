@@ -13,7 +13,7 @@ A modelação segue os princípios da Programação Funcional:
 - Records para entidades com campos nomeados
 - Maybe para campos opcionais (ex.: responsável)
 - Listas para relações 1:N (tarefas de um sprint, sprints de um projeto)
-- Derivação de typeclasses padrão para igualdade, exibição, leitura, enumeração
+- Derivação de typeclasses padrão para igualdade, exibição e enumeração
 -}
 module Model
   ( -- * Identificadores
@@ -51,7 +51,7 @@ data TaskStatus
   | InProgress
   | Review
   | Done
-  deriving (Eq, Show, Read, Enum, Bounded)
+  deriving (Eq, Show, Enum, Bounded)
 
 -- | Prioridade de uma tarefa, numa escala de 1 a 4:
 --   1 = Low, 2 = Medium, 3 = High, 4 = Critical.
@@ -62,7 +62,7 @@ type Priority = Int
 data Member = Member
   { memberId   :: MemberId
   , memberName :: String
-  } deriving (Eq, Show, Read)
+  } deriving (Eq, Show)
 
 -- | Tarefa individual
 data Task = Task
@@ -73,7 +73,7 @@ data Task = Task
   , taskPriority    :: Priority
   , taskAssignee    :: Maybe MemberId
   , taskDependsOn   :: [TaskId]
-  } deriving (Eq, Show, Read)
+  } deriving (Eq, Show)
 
 -- | Sprint contendo um conjunto de tarefas
 data Sprint = Sprint
@@ -82,7 +82,7 @@ data Sprint = Sprint
   , sprintStart  :: String   -- Data em formato ISO 8601 (YYYY-MM-DD)
   , sprintEnd    :: String
   , sprintTasks  :: [Task]
-  } deriving (Eq, Show, Read)
+  } deriving (Eq, Show)
 
 -- | Projeto contendo sprints e membros
 data Project = Project
@@ -91,7 +91,7 @@ data Project = Project
   , projectDesc   :: String
   , projectMembers :: [Member]
   , projectSprints :: [Sprint]
-  } deriving (Eq, Show, Read)
+  } deriving (Eq, Show)
 
 -- Nota: os getters são gerados automaticamente pela sintaxe de record:
 --   taskStatus :: Task -> TaskStatus

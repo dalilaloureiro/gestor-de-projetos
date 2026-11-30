@@ -87,14 +87,6 @@ testFindMember = TestCase $ do
   assertEqual "findMember existente" (Just testMember2) (Domain.findMember 2 testProject)
   assertEqual "findMember inexistente" Nothing (Domain.findMember 999 testProject)
 
-testListagens :: Test
-testListagens = TestCase $ do
-  let proj = testProject { projectSprints = [testSprint] }
-  assertEqual "listProjects" [testProject] (Domain.listProjects [testProject])
-  assertEqual "listSprintsOfProject" [testSprint] (Domain.listSprintsOfProject proj)
-  assertEqual "listMembersOfProject" [testMember1, testMember2] (Domain.listMembersOfProject proj)
-  assertEqual "listTasksOfSprint vazio" [] (Domain.listTasksOfSprint testSprint)
-
 testFilterByStatus :: Test
 testFilterByStatus = TestCase $ do
   let tasks = [testTaskTodo, testTaskDone]
@@ -287,32 +279,6 @@ testSeedFilters = TestCase $ do
 
 -- Fase 2: predicados, filtros HOF e pipelines ---------------------------------
 
-testFilterBy :: Test
-testFilterBy = TestCase $ do
-  let tasks = [testTaskTodo, testTaskDone]
-  assertEqual "filterBy com critério próprio" [testTaskDone]
-    (Domain.filterBy ((> 2) . taskPriority) tasks)
-  assertEqual "filterBy em lista vazia" []
-    (Domain.filterBy (Domain.isStatus Done) [])
-  assertEqual "filterBy quando todas satisfazem" [testTaskDone, testTaskDone]
-    (Domain.filterBy (Domain.isStatus Done) [testTaskDone, testTaskDone])
-
-testMatchesAll :: Test
-testMatchesAll = TestCase $ do
-  let mine = testTaskDone { taskId = 3, taskAssignee = Just 1 }
-  let tasks = [testTaskTodo, testTaskDone, mine]
-  assertEqual "combina estado, prioridade e responsável" [mine]
-    (Domain.filterBy
-      (Domain.matchesAll
-        [Domain.isStatus Done, Domain.isPriority 3, Domain.isAssignee 1])
-      tasks)
-  assertEqual "sem predicados aceita todas" tasks
-    (Domain.filterBy (Domain.matchesAll []) tasks)
-  assertEqual "predicados incompatíveis não aceitam nenhuma" []
-    (Domain.filterBy
-      (Domain.matchesAll [Domain.isStatus Done, Domain.isStatus ToDo])
-      tasks)
-
 testPipelines :: Test
 testPipelines = TestCase $ do
   let tasks = [testTaskTodo, testTaskDone]
@@ -496,7 +462,6 @@ tests = TestList
   , testFindSprint
   , testFindTask
   , testFindMember
-  , testListagens
   , testFilterByStatus
   , testFilterByPriority
   , testFilterByAssignee
@@ -521,8 +486,6 @@ tests = TestList
   , testSeedProgressProject
   , testSeedBlocked
   , testSeedFilters
-  , testFilterBy
-  , testMatchesAll
   , testPipelines
   , testProjectTasks
   , testFormatPercentage
