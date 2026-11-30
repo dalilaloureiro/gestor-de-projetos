@@ -3,7 +3,6 @@
 
 ## 1. Visão Geral da Fase 1
 
-Objetivo central: estabelecer os fundamentos do projeto.
 
 ```
 tipos -> listas/estruturas -> pattern matching -> recursão -> núcleo do domínio
@@ -80,9 +79,9 @@ Para evitar bloqueios e sobreposição:
 | B1 | Funções de consulta: `findProject`, `findSprint`, `findTask`, `findMember` por ID (retornam `Maybe`) | `src/Domain.hs` | A1 |
 | B2 | Listagens puras: listar projetos, sprints de um projeto, tarefas de um sprint, membros de um projeto | `src/Domain.hs` | A1 |
 | B3 | Filtros simples: por estado, por prioridade, por responsável | `src/Domain.hs` | A1 |
-| B4 | **Recursão justificada #1**: cálculo de progresso de um sprint (percorrer tarefas e contar `Done`) | `progressSprint` em `Domain.hs` | B1 |
-| B5 | **Recursão justificada #2**: cálculo de progresso de um projeto (percorrer sprints) | `progressProject` em `Domain.hs` | B4 |
-| B6 | **Recursão justificada #3**: verificação de dependências de uma tarefa (percorrer `taskDependsOn` e verificar se estão `Done`) | `pendingDependencies` + `isBlocked` em `Domain.hs` | B1 |
+| B4 | **Recursão justificada**: cálculo de progresso de um sprint (percorrer tarefas e contar `Done`) | `progressSprint` em `Domain.hs` | B1 |
+| B5 | **Recursão justificada**: cálculo de progresso de um projeto (percorrer sprints) | `progressProject` em `Domain.hs` | B4 |
+| B6 | **Recursão justificada**: verificação de dependências de uma tarefa (percorrer `taskDependsOn` e verificar se estão `Done`) | `pendingDependencies` + `isBlocked` em `Domain.hs` | B1 |
 | B7 | Funções auxiliares de formatação pura (`showStatus`, `showPriority`) | `Domain.hs` | A2 |
 | B8 | Assinaturas explícitas em todas as funções implementadas | `Domain.hs` | — |
 
@@ -114,7 +113,7 @@ Para evitar bloqueios e sobreposição:
 
 **Critérios de conclusão:**
 - `cabal test` (ou equivalente) corre e passa.
-- Dados de teste cobrem casos normais e pelo menos 2 casos limite.
+- Dados de teste cobrem casos normais e casos limite relevantes.
 - Guião de demonstração permite apresentar a Fase 1 em ≤5 minutos.
 
 **Riscos:**
@@ -140,7 +139,7 @@ Antes da apresentação, o grupo deve conseguir marcar todos:
 - [x] `cabal test` passa (24 casos).
 - [x] `src/Model.hs` contém todos os ADTs e records previstos, com derivações adequadas.
 - [x] Todas as funções em `Domain.hs` têm assinatura explícita.
-- [x] Existem pelo menos 3 funções recursivas justificadas por comentário.
+- [x] A recursão é usada onde é a solução natural e está justificada por comentário.
 - [x] Pattern matching é usado nas funções de domínio.
 - [x] `data/Seed.hs` compila com a suite de testes e permite demonstrar o sistema.
 - [x] `README.md` explica objetivo, compilação, execução e estrutura.

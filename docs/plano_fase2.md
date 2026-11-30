@@ -40,7 +40,7 @@ O framework coloca estas matérias na **Fase 3** (secção 5.3: `entrada/ficheir
 - Relatórios impressos no terminal (a formatação pura em `Reports.hs` **é** Fase 2; o IO à volta dela não)
 - Conversão de datas `String` → `Day` (dependência `time`) e `newtype` para IDs
 
-Princípio orientador do framework (secção 13): *"O objetivo não é maximizar a quantidade de código"*. Cada tarefa abaixo existe para evidenciar um conceito pedido, não para aumentar a funcionalidade.
+Princípio orientador do framework (secção 13): *"O objetivo não é maximizar a quantidade de código"*. Cada tarefa abaixo existe para evidenciar um conceito pedido, não para aumentar a funcionalidade. O foco é a coerência da solução e a sua continuidade para a Fase 3, não o número de funções ou de testes.
 
 ---
 
@@ -89,18 +89,18 @@ Princípio orientador do framework (secção 13): *"O objetivo não é maximizar
 
 | # | Tarefa | Entregável | Depende de |
 |---|---|---|---|
-| B1 | **Filtros como HOF**: `filterBy :: (Task -> Bool) -> [Task] -> [Task]` e reescrita de `filterByStatus`/`filterByPriority`/`filterByAssignee` como composições de predicados (`filter (isStatus Done)`, sem `λ` explícito) | `src/Domain.hs` | A5 |
-| B2 | **Pipelines com `map` e composição**: funções de transformação (`taskTitles`, `tasksOfMember`) e pelo menos um pipeline no estilo `map f . filter p` | `src/Domain.hs` | B1 |
+| B1 | **Filtros como HOF**: `filterByStatus`/`filterByPriority`/`filterByAssignee` como composições de predicados (`filter (isStatus Done)`, sem `λ` explícito) | `src/Domain.hs` | A5 |
+| B2 | **Pipelines com `map` e composição**: funções de transformação (`taskTitles`, `tasksOfMember`) e pipelines no estilo `map f . filter p` onde tornam o código mais claro | `src/Domain.hs` | B1 |
 | B3 | **Relatórios puros em `Reports.hs`**: `formatPercentage`, `formatTaskLine`, `sprintReport`, `memberReport` construídos com `map` (tarefas → linhas), `filter` (seleção) e `fold`/`concat` (junção). Sem IO | `src/Reports.hs` | A3, B2 |
 | B4 | **Testes dos casos normais e limite** das funções novas (sprints/projetos vazios, todas `Done`, membro sem tarefas) | `test/Spec.hs` | A1–A3, B1–B3 |
-| B5 | **Testes das situações de erro**: `Left` em transições inválidas e em dependências inexistentes; `Nothing` em consultas falhadas. Mínimo 5 casos novos HUnit | `test/Spec.hs` | B4, A2, A4 |
+| B5 | **Testes das situações de erro**: `Left` em transições inválidas e em dependências inexistentes; `Nothing` em consultas falhadas | `test/Spec.hs` | B4, A2, A4 |
 | B6 | Assinaturas explícitas em tudo o que for novo e comentário a justificar a HOF/`fold` usada | `src/Domain.hs`, `src/Reports.hs` | B1–B5 |
 
 **Critérios de conclusão:**
-- Pelo menos 3 funções novas ou reestruturadas usam `map`, `filter` ou `fold` de forma natural.
-- Existe pelo menos um pipeline por composição (`.`).
+- As funções usam `map`, `filter` ou `fold` onde isso torna o código mais claro, sem metas de quantidade.
+- Os pipelines por composição (`.`) aparecem onde simplificam a leitura.
 - `cabal test` passa, com cobertura de `Just`/`Nothing` e `Right`/`Left`.
-- Pelo menos 5 testes HUnit novos.
+- Os testes cobrem as funções principais e as situações de erro identificadas.
 
 **Riscos:**
 - Forçar `fold` onde `map`/`filter` são mais claros → validar com A antes do PR.
@@ -123,12 +123,12 @@ Princípio orientador do framework (secção 13): *"O objetivo não é maximizar
 | C5 | Nova secção "Fase 2 — Lógica Funcional e Transformação de Dados" no `README.md`, com o que foi adicionado e como testar | `README.md` | A6, B6 |
 
 **Critérios de conclusão:**
-- `data/Seed.hs` tem pelo menos 3 cenários de erro explícitos e continua a compilar com a suite de testes.
+- `data/Seed.hs` cobre os cenários de erro relevantes para a demonstração e continua a compilar com a suite de testes.
 - A suite cobre `Just`/`Nothing` e `Right`/`Left`.
 - `docs/dados_teste_fase2.md` e `docs/guiao_fase2.md` existem; `README.md` atualizado.
 
 **Riscos:**
-- Seed a crescer sem critério → manter minimalista: normal + 2 limites + 2 erros.
+- Seed a crescer sem critério → manter minimalista, cobrindo apenas o necessário para a demonstração.
 - Dependência de A/B → C pode escrever os testes primeiro (falham) e alinhar depois.
 
 ---
@@ -144,11 +144,10 @@ Princípio orientador do framework (secção 13): *"O objetivo não é maximizar
 ## 5. Critérios de Aceitação da Fase 2 (checklist coletivo)
 
 - [ ] `cabal build` passa sem erros nem warnings.
-- [ ] `cabal test` passa (24 casos herdados + novos).
+- [ ] `cabal test` passa na totalidade.
 - [ ] Transições de estado e validação de dependências devolvem `Either String` com mensagens significativas.
 - [ ] Prioridade efetiva implementada como função pura.
-- [ ] Pelo menos 3 funções usam `map`, `filter` ou `fold` de forma natural.
-- [ ] Existe pelo menos um pipeline por composição (`.`).
+- [ ] As funções usam `map`, `filter`/`fold` e composição onde tornam o código mais claro.
 - [ ] `Domain.hs` não importa módulos de IO.
 - [ ] `Reports.hs` produz relatórios puros (sem IO).
 - [ ] Testes cobrem casos normais, limite e erro (`Just`/`Nothing`, `Right`/`Left`).
@@ -173,9 +172,10 @@ Princípio orientador do framework (secção 13): *"O objetivo não é maximizar
 ## 7. Resultado Esperado ao Final da Fase 2
 
 1. **Lógica de domínio** — transições de estado com `Either`, prioridade efetiva pura, validação de dependências com `Either`, mantendo `isBlocked` e o resto do contrato da Fase 1.
-2. **HOF** — `filterBy` como função de ordem superior, predicados compostos, `map` para transformações.
+2. **HOF** — predicados compostos, `map`/`filter` para transformações.
 3. **Pipelines** — `map . filter` em `Domain`/`Reports`, `fold` nas agregações.
 4. **Erros** — `Either String` na criação/transição/validação; `Maybe` nas consultas.
 5. **Arquitetura** — `Domain.hs` e `Reports.hs` puros; IO continua fora deles.
 6. **Testes** — casos normais, limite e erro, incluindo os cenários de erro do `Seed`.
 7. **Documentação** — `README.md` com secção de Fase 2, `docs/documentacao_fase2.md`, `docs/dados_teste_fase2.md` e `docs/guiao_fase2.md`.
+8. **Continuidade para a Fase 3** — as peças puras (domínio, relatórios, validações) ficam prontas a integrar no fluxo `entrada → parsing/validação → núcleo funcional → saída/relatórios`.
