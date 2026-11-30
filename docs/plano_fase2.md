@@ -63,7 +63,7 @@ Princípio orientador do framework (secção 13): *"O objetivo não é maximizar
 
 | # | Tarefa | Entregável | Depende de |
 |---|---|---|---|
-| A1 | **Prioridade efetiva** em função pura: `effectivePriority :: Task -> Int -> Priority`, onde `Int` = dias restantes até ao fim do sprint (ex.: ≤3 dias soma 1, com saturação em 4 = `Critical`). O cálculo dos dias a partir de `sprintEnd` é Fase 3, por isso entra como argumento — mantém a função pura e testável | `src/Domain.hs` | — |
+| A1 | **Prioridade efetiva** em função pura: `effectivePriority :: Task -> Int -> Priority`, onde `Int` = dias restantes até ao fim do sprint (ex.: ≤3 dias soma 1, com saturação em 4 = `Critical`). O cálculo dos dias a partir do prazo é Fase 3, por isso entra como argumento — mantém a função pura e testável | `src/Domain.hs` | — |
 | A2 | **Transições de estado com `Either`**: `validTransitions`, `canTransition`, `transitionTask :: Task -> TaskStatus -> Either String Task`, com mensagens de erro explicativas | `src/Domain.hs` | — |
 | A3 | **Agregações com `fold`**: `countByStatus`, `totalPriorityScore` (usar `foldr`/`foldl'` de forma natural, com comentário a justificar) | `src/Domain.hs` | — |
 | A4 | **Validação de dependências com `Either`**: `validateDependencies :: [TaskId] -> [Task] -> Either String [TaskId]` para IDs inexistentes. **Não alterar** `isBlocked :: TaskId -> [Task] -> Bool` (contrato da Fase 1, já testado) | `src/Domain.hs` | — |
@@ -78,8 +78,7 @@ Princípio orientador do framework (secção 13): *"O objetivo não é maximizar
 - `docs/documentacao_fase2.md` cobre todas as funções novas.
 
 **Riscos:**
-- Prioridade efetiva a depender de datas → mantê-la pura, recebendo os dias como argumento; não introduzir `time` na Fase 2.
-- Alterar `isBlocked` e quebrar os 24 testes da Fase 1 → criar `validateDependencies` ao lado, não em vez.
+- Alterar `isBlocked` e quebrar os testes da Fase 1 → criar `validateDependencies` ao lado, não em vez.
 
 ---
 
@@ -91,8 +90,8 @@ Princípio orientador do framework (secção 13): *"O objetivo não é maximizar
 |---|---|---|---|
 | B1 | **Filtros como HOF**: `filterByStatus`/`filterByPriority`/`filterByAssignee` como composições de predicados (`filter (isStatus Done)`, sem `λ` explícito) | `src/Domain.hs` | A5 |
 | B2 | **Pipelines com `map` e composição**: funções de transformação (`taskTitles`, `tasksOfMember`) e pipelines no estilo `map f . filter p` onde tornam o código mais claro | `src/Domain.hs` | B1 |
-| B3 | **Relatórios puros em `Reports.hs`**: `formatPercentage`, `formatTaskLine`, `sprintReport`, `memberReport` construídos com `map` (tarefas → linhas), `filter` (seleção) e `fold`/`concat` (junção). Sem IO | `src/Reports.hs` | A3, B2 |
-| B4 | **Testes dos casos normais e limite** das funções novas (sprints/projetos vazios, todas `Done`, membro sem tarefas) | `test/Spec.hs` | A1–A3, B1–B3 |
+| B3 | **Relatório puro de projeto em `Reports.hs`**: `formatPercentage`, `formatTaskLine`, `projectReport` construídos com `map` (tarefas → linhas), `filter` (seleção) e `fold`/`concat` (junção). Sem IO | `src/Reports.hs` | A3, B2 |
+| B4 | **Testes dos casos normais e limite** das funções novas (projetos vazios, todas `Done`, membro sem tarefas) | `test/Spec.hs` | A1–A3, B1–B3 |
 | B5 | **Testes das situações de erro**: `Left` em transições inválidas e em dependências inexistentes; `Nothing` em consultas falhadas | `test/Spec.hs` | B4, A2, A4 |
 | B6 | Assinaturas explícitas em tudo o que for novo e comentário a justificar a HOF/`fold` usada | `src/Domain.hs`, `src/Reports.hs` | B1–B5 |
 
@@ -116,7 +115,7 @@ Princípio orientador do framework (secção 13): *"O objetivo não é maximizar
 
 | # | Tarefa | Entregável | Depende de |
 |---|---|---|---|
-| C1 | Ampliar `data/Seed.hs` com **cenários de erro e limite**: tarefa com dependência a ID inexistente, projeto sem sprints, sprint sem tarefas, tarefa sem responsável, membro sem tarefas | `data/Seed.hs` | A1, A2 |
+| C1 | Ampliar `data/Seed.hs` com **cenários de erro e limite**: tarefa com dependência a ID inexistente, projeto sem tarefas, tarefa sem responsável, membro sem tarefas | `data/Seed.hs` | A1, A2 |
 | C2 | Documentar os cenários novos (o que cada um cobre e que resultado se espera) | `docs/dados_teste_fase2.md` | C1 |
 | C3 | Testes sobre o `Seed` que verificam explicitamente `Just`/`Nothing` e `Right`/`Left` para os cenários de C1 | `test/Spec.hs` | B4, C1 |
 | C4 | Guião de demonstração da Fase 2 (≤5 min: o que mostrar, por que ordem) | `docs/guiao_fase2.md` | A6, B6 |
@@ -146,7 +145,6 @@ Princípio orientador do framework (secção 13): *"O objetivo não é maximizar
 - [ ] `cabal build` passa sem erros nem warnings.
 - [ ] `cabal test` passa na totalidade.
 - [ ] Transições de estado e validação de dependências devolvem `Either String` com mensagens significativas.
-- [ ] Prioridade efetiva implementada como função pura.
 - [ ] As funções usam `map`, `filter`/`fold` e composição onde tornam o código mais claro.
 - [ ] `Domain.hs` não importa módulos de IO.
 - [ ] `Reports.hs` produz relatórios puros (sem IO).
@@ -171,7 +169,7 @@ Princípio orientador do framework (secção 13): *"O objetivo não é maximizar
 
 ## 7. Resultado Esperado ao Final da Fase 2
 
-1. **Lógica de domínio** — transições de estado com `Either`, prioridade efetiva pura, validação de dependências com `Either`, mantendo `isBlocked` e o resto do contrato da Fase 1.
+1. **Lógica de domínio** — transições de estado com `Either`, validação de dependências com `Either`, mantendo `isBlocked` e o resto do contrato da Fase 1.
 2. **HOF** — predicados compostos, `map`/`filter` para transformações.
 3. **Pipelines** — `map . filter` em `Domain`/`Reports`, `fold` nas agregações.
 4. **Erros** — `Either String` na criação/transição/validação; `Maybe` nas consultas.

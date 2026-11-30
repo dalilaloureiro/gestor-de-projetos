@@ -17,7 +17,6 @@ tratamento explícito de ausência.
 module Domain
   ( -- * Consultas básicas (retornam Maybe)
     findProject
-  , findSprint
   , findTask
   , findMember
     -- * Predicados combináveis
@@ -29,12 +28,9 @@ module Domain
   , filterByPriority
   , filterByAssignee
     -- * Pipelines de transformação
-  , projectTasks
   , taskTitles
   , taskTitlesByStatus
   , tasksOfMember
-    -- * Prioridade efetiva
-  , effectivePriority
     -- * Transições de estado
   , validTransitions
   , canTransition
@@ -43,9 +39,7 @@ module Domain
     -- * Agregações
   , countByStatus
   , totalPriorityScore
-    -- * Recursão justificada #1: progresso de sprint
-  , progressSprint
-    -- * Recursão justificada #2: progresso de projeto
+    -- * Recursão justificada #1: progresso de projeto
   , progressProject
     -- * Recursão justificada #3: verificação de bloqueios
   , isBlocked
@@ -65,13 +59,9 @@ import Model
 findProject :: ProjectId -> [Project] -> Maybe Project
 findProject pid = find ((== pid) . projectId)
 
--- | Encontra um sprint por ID dentro de um projeto
-findSprint :: SprintId -> Project -> Maybe Sprint
-findSprint sid project = find ((== sid) . sprintId) (projectSprints project)
-
--- | Encontra uma tarefa por ID dentro de um sprint
-findTask :: TaskId -> Sprint -> Maybe Task
-findTask tid = findTaskById tid . sprintTasks
+-- | Encontra uma tarefa por ID dentro de um projeto
+findTask :: TaskId -> Project -> Maybe Task
+findTask tid = findTaskById tid . projectTasks
 
 -- | Encontra um membro por ID dentro de um projeto
 findMember :: MemberId -> Project -> Maybe Member
@@ -111,11 +101,6 @@ filterByAssignee mid = filter (isAssignee mid)
 
 -- Pipelines de transformação --------------------------------------------------
 
--- | Todas as tarefas de um projeto, pela ordem dos sprints.
---   'concatMap' aplica 'sprintTasks' a cada sprint e junta as listas.
-projectTasks :: Project -> [Task]
-projectTasks = concatMap sprintTasks . projectSprints
-
 -- | Títulos das tarefas. 'map' porque a lista mantém o tamanho e a ordem.
 taskTitles :: [Task] -> [String]
 taskTitles = map taskTitle
@@ -126,18 +111,10 @@ taskTitles = map taskTitle
 taskTitlesByStatus :: TaskStatus -> [Task] -> [String]
 taskTitlesByStatus status = map taskTitle . filter (isStatus status)
 
--- | Tarefas de um membro em todos os sprints do projeto.
---   Composição: primeiro junta as tarefas dos sprints, depois filtra-as.
+-- | Tarefas de um membro no projeto.
+--   Filtra as tarefas do projeto pelo responsável.
 tasksOfMember :: MemberId -> Project -> [Task]
-tasksOfMember mid = filterByAssignee mid . projectTasks
-
--- Prioridade efetiva ----------------------------------------------------------
-
--- | Sobe um nível quando faltam três dias ou menos, sem passar de 4 (Critical).
-effectivePriority :: Task -> Int -> Priority
-effectivePriority task daysRemaining
-  | daysRemaining > 3 = taskPriority task
-  | otherwise = min 4 (taskPriority task + 1)
+tasksOfMember mid = filter (isAssignee mid) . projectTasks
 
 -- | Pares de estados cuja transição é permitida.
 validTransitions :: [(TaskStatus, TaskStatus)]
@@ -192,15 +169,14 @@ totalPriorityScore = foldr addPriorityScore 0
     addPriorityScore :: Task -> Int -> Int
     addPriorityScore task total = taskPriority task + total
 
--- Recursão justificada #1: progresso de sprint --------------------------------
+-- Recursão justificada #1: progresso de projeto -------------------------------
 
--- | Calcula o progresso de um sprint (percentagem de tarefas 'Done').
+-- | Calcula o progresso de um projeto (percentagem de tarefas 'Done').
 --   Justificação: percorre a lista de tarefas recursivamente para contar
---   quantas estão 'Done' e o total. Não usa fold para demonstrar recursão
---   estrutural explícita sobre listas (requisito da Fase 1).
-progressSprint :: Sprint -> Double
-progressSprint sprint =
-  let tasks = sprintTasks sprint
+--   quantas estão 'Done' e o total.
+progressProject :: Project -> Double
+progressProject project =
+  let tasks = projectTasks project
       (done, total) = countDoneAndTotal tasks
   in if total == 0 then 0.0 else fromIntegral done / fromIntegral total * 100.0
 
@@ -213,25 +189,6 @@ countDoneAndTotal (t:ts) =
   in if taskStatus t == Done
         then (done + 1, total + 1)
         else (done, total + 1)
-
--- Recursão justificada #2: progresso de projeto -------------------------------
-
--- | Calcula o progresso de um projeto (média do progresso dos sprints).
---   Justificação: recursão sobre a lista de sprints do projeto,
---   reutilizando 'progressSprint' para cada sprint.
-progressProject :: Project -> Double
-progressProject project = averageProgress (sumSprintProgress (projectSprints project))
-  where
-    averageProgress :: (Double, Int) -> Double
-    averageProgress (_, 0) = 0.0
-    averageProgress (total, count) = total / fromIntegral count
-
--- | Percorre recursivamente os sprints para somar o progresso e contar quantos existem.
-sumSprintProgress :: [Sprint] -> (Double, Int)
-sumSprintProgress [] = (0.0, 0)
-sumSprintProgress (s:ss) =
-  let (total, count) = sumSprintProgress ss
-  in (progressSprint s + total, count + 1)
 
 -- Recursão justificada #3: verificação de bloqueios ---------------------------
 

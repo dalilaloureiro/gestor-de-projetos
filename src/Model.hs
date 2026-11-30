@@ -6,19 +6,18 @@ License     : MIT
 Maintainer  : exemplo@universidade.pt
 
 Tipos algébricos e records que modelam o domínio de gestão de projetos:
-projetos, sprints, tarefas e membros.
+projetos, tarefas e membros.
 
 A modelação segue os princípios da Programação Funcional:
 - Tipos de soma (sum types) para estados finitos (`TaskStatus`)
 - Records para entidades com campos nomeados
 - Maybe para campos opcionais (ex.: responsável)
-- Listas para relações 1:N (tarefas de um sprint, sprints de um projeto)
+- Listas para relações 1:N (tarefas de um projeto)
 - Derivação de typeclasses padrão para igualdade, exibição e enumeração
 -}
 module Model
   ( -- * Identificadores
     ProjectId
-  , SprintId
   , TaskId
   , MemberId
     -- * Tipos de soma (estados)
@@ -28,15 +27,11 @@ module Model
     -- * Entidades
   , Member (..)
   , Task (..)
-  , Sprint (..)
   , Project (..)
   ) where
 
 -- | Identificador único de projeto
 type ProjectId = Int
-
--- | Identificador único de sprint
-type SprintId = Int
 
 -- | Identificador único de tarefa
 type TaskId = Int
@@ -75,26 +70,16 @@ data Task = Task
   , taskDependsOn   :: [TaskId]
   } deriving (Eq, Show)
 
--- | Sprint contendo um conjunto de tarefas
-data Sprint = Sprint
-  { sprintId     :: SprintId
-  , sprintName   :: String
-  , sprintStart  :: String   -- Data em formato ISO 8601 (YYYY-MM-DD)
-  , sprintEnd    :: String
-  , sprintTasks  :: [Task]
-  } deriving (Eq, Show)
-
--- | Projeto contendo sprints e membros
+-- | Projeto contendo tarefas e membros
 data Project = Project
   { projectId     :: ProjectId
   , projectName   :: String
   , projectDesc   :: String
   , projectMembers :: [Member]
-  , projectSprints :: [Sprint]
+  , projectTasks  :: [Task]
   } deriving (Eq, Show)
 
 -- Nota: os getters são gerados automaticamente pela sintaxe de record:
 --   taskStatus :: Task -> TaskStatus
---   sprintTasks :: Sprint -> [Task]
---   projectSprints, projectMembers :: Project -> ...
+--   projectTasks, projectMembers :: Project -> ...
 -- Estão disponíveis para uso direto via a exportação dos construtores de record (..)

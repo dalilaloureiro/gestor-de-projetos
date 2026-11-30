@@ -18,12 +18,10 @@ module Parsing
   ( -- * Parsing de ficheiros de estado
     parseProjects
   , parseProject
-  , parseSprint
   , parseTask
   , parseMember
     -- * Parsing de entrada do utilizador
   , parseProjectId
-  , parseSprintId
   , parseTaskId
   , parseMemberId
   , parsePriority
@@ -32,7 +30,6 @@ module Parsing
     -- * Serialização (modelo -> texto)
   , showProjects
   , showProject
-  , showSprint
   , showTask
   , showMember
   ) where
@@ -49,10 +46,6 @@ parseProjects = undefined  -- TODO: implementar parsing do formato de ficheiro
 parseProject :: String -> Either String Project
 parseProject = undefined
 
--- | Parsing de um sprint
-parseSprint :: String -> Either String Sprint
-parseSprint = undefined
-
 -- | Parsing de uma tarefa
 parseTask :: String -> Either String Task
 parseTask = undefined
@@ -66,10 +59,6 @@ parseMember = undefined
 -- | Parsing de ProjectId a partir de String (valida > 0)
 parseProjectId :: String -> Either String ProjectId
 parseProjectId = undefined
-
--- | Parsing de SprintId a partir de String (valida > 0)
-parseSprintId :: String -> Either String SprintId
-parseSprintId = undefined
 
 -- | Parsing de TaskId a partir de String (valida > 0)
 parseTaskId :: String -> Either String TaskId
@@ -100,10 +89,6 @@ showProjects = undefined
 -- | Serializa um projeto
 showProject :: Project -> String
 showProject = undefined
-
--- | Serializa um sprint
-showSprint :: Sprint -> String
-showSprint = undefined
 
 -- | Serializa uma tarefa
 showTask :: Task -> String

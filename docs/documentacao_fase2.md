@@ -4,26 +4,6 @@ Este documento descreve as funções de lógica de domínio acrescentadas na
 Fase 2. Estão implementadas no módulo `Domain`, que não realiza operações de
 entrada/saída: recebe valores do modelo e devolve resultados calculados.
 
-## Prioridade efetiva
-
-```haskell
-effectivePriority :: Task -> Int -> Priority
-```
-
-Recebe uma tarefa e o número de dias restantes até ao fim do sprint. Se
-faltarem mais de três dias, devolve a prioridade base da tarefa. Se faltarem
-três dias ou menos, soma 1 ao valor da prioridade, sem passar de 4:
-
-| Valor | Nome |
-|---:|---|
-| 1 | `Low` |
-| 2 | `Medium` |
-| 3 | `High` |
-| 4 | `Critical` |
-
-A função não calcula a data nem altera a tarefa; recebe os dias restantes como
-argumento e devolve uma prioridade.
-
 ## Transições de estado
 
 ```haskell
@@ -80,7 +60,7 @@ totalPriorityScore :: [Task] -> Int
 ```
 
 Soma o valor da prioridade de cada tarefa, na escala de 1 (`Low`) a 4
-(`Critical`) definida no modelo:
+(`Critical`) definida no modelo.
 
 A função usa `foldr` para acumular a soma. Uma lista vazia produz `0`.
 

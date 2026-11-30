@@ -50,7 +50,7 @@ Para evitar bloqueios e sobreposição:
 
 | # | Tarefa | Entregável | Depende de |
 |---|---|---|---|
-| A1 | Definir ADTs e records principais (`TaskStatus`, `Member`, `Task`, `Sprint`, `Project`) | `src/Model.hs` | — |
+| A1 | Definir ADTs e records principais (`TaskStatus`, `Member`, `Task`, `Project`) | `src/Model.hs` | — |
 | A2 | Definir assinaturas explícitas dos tipos e derivar `Eq`, `Show`, `Read`, `Enum`, `Bounded` onde fizer sentido | `src/Model.hs` | A1 |
 | A3 | Criar estrutura inicial do repositório (`taskflow.cabal`, `cabal.project`, pastas `src/`, `app/`, `test/`, `data/`, `docs/`) | Repositório compilável vazio | — |
 | A4 | Criar módulos esqueleto (`Domain.hs`, `Parsing.hs`, `Persistence.hs`, `Reports.hs`) com assinaturas comentadas (stubs) | Ficheiros `.hs` com `undefined`/comentários | A3 |
@@ -76,11 +76,11 @@ Para evitar bloqueios e sobreposição:
 
 | # | Tarefa | Entregável | Depende de |
 |---|---|---|---|
-| B1 | Funções de consulta: `findProject`, `findSprint`, `findTask`, `findMember` por ID (retornam `Maybe`) | `src/Domain.hs` | A1 |
-| B2 | Listagens puras: listar projetos, sprints de um projeto, tarefas de um sprint, membros de um projeto | `src/Domain.hs` | A1 |
+| B1 | Funções de consulta: `findProject`, `findTask`, `findMember` por ID (retornam `Maybe`) | `src/Domain.hs` | A1 |
+| B2 | Listagens puras: listar projetos, tarefas de um projeto, membros de um projeto | `src/Domain.hs` | A1 |
 | B3 | Filtros simples: por estado, por prioridade, por responsável | `src/Domain.hs` | A1 |
-| B4 | **Recursão justificada**: cálculo de progresso de um sprint (percorrer tarefas e contar `Done`) | `progressSprint` em `Domain.hs` | B1 |
-| B5 | **Recursão justificada**: cálculo de progresso de um projeto (percorrer sprints) | `progressProject` em `Domain.hs` | B4 |
+| B4 | **Recursão justificada**: cálculo de progresso de um projeto (percorrer tarefas e contar `Done`) | `progressProject` em `Domain.hs` | B1 |
+| B5 | **Recursão justificada**: verificação de dependências de uma tarefa (percorrer `taskDependsOn`) | `pendingDependencies` + `isBlocked` em `Domain.hs` | B1 |
 | B6 | **Recursão justificada**: verificação de dependências de uma tarefa (percorrer `taskDependsOn` e verificar se estão `Done`) | `pendingDependencies` + `isBlocked` em `Domain.hs` | B1 |
 | B7 | Funções auxiliares de formatação pura (`showStatus`, `showPriority`) | `Domain.hs` | A2 |
 | B8 | Assinaturas explícitas em todas as funções implementadas | `Domain.hs` | — |
@@ -103,11 +103,11 @@ Para evitar bloqueios e sobreposição:
 
 | # | Tarefa | Entregável | Depende de |
 |---|---|---|---|
-| C1 | Definir um pequeno conjunto de dados de teste (1 projeto, 2 sprints, ~9 tarefas com estados/prioridades variados e dependências) | `data/Seed.hs` (valores Haskell, compilado com a suite de testes) | A1 |
+| C1 | Definir um pequeno conjunto de dados de teste (1 projeto, ~9 tarefas com estados/prioridades variados e dependências) | `data/Seed.hs` (valores Haskell, compilado com a suite de testes) | A1 |
 | C2 | Documentar os dados de teste (o que cada cenário cobre) | `docs/dados_teste.md` | C1 |
 | C3 | Configurar a suite de testes (`test/Spec.hs`) com HUnit | `test/Spec.hs` compilável | A3 |
-| C4 | Testes das funções de consulta (`findProject`, `findSprint`, `findTask`, `findMember`) — caso existente e caso inexistente (`Nothing`) | `test/Spec.hs` | B1 |
-| C5 | Testes das funções recursivas: `progressSprint`, `progressProject`, `isBlocked` — casos normais e limites (sprint vazio, todas `Done`, dependência não concluída, dependência inexistente) | `test/Spec.hs` | B4–B6 |
+| C4 | Testes das funções de consulta (`findProject`, `findTask`, `findMember`) — caso existente e caso inexistente (`Nothing`) | `test/Spec.hs` | B1 |
+| C5 | Testes das funções recursivas: `progressProject`, `isBlocked` — casos normais e limites (projeto sem tarefas, todas `Done`, dependência não concluída, dependência inexistente) | `test/Spec.hs` | B4–B6 |
 | C6 | Documentação de suporte à apresentação da Fase 1 (guião curto: o que mostrar, por que ordem) | `docs/guiao_fase1.md` | A6, B8 |
 | C7 | Apoiar A na revisão do `README.md` (secção de testes e dados) | `README.md` | A7 |
 
