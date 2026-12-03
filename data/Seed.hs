@@ -4,6 +4,8 @@ module Seed
   ( membros
   , tarefasProjeto
   , projeto
+  , projetoVazio
+  , projetoIncompleto
   , estadoInicial
   ) where
 
@@ -36,6 +38,33 @@ tarefasProjeto =
 projeto :: Project
 projeto = Project 1 "gestor-de-projetos" "Sistema de gestão de projetos em Haskell" membros tarefasProjeto
 
+-- Cenário limite: projeto sem tarefas nem membros -----------------------------
+
+-- | Projeto sem tarefas e sem membros.
+--   Serve para testar o progresso (0%) e as consultas que falham.
+projetoVazio :: Project
+projetoVazio = Project 2 "Projeto Vazio" "Projeto sem tarefas nem membros" [] []
+
+-- Cenário de erro: tarefa sem responsável e dependência inexistente ----------
+
+membrosIncompletos :: [Member]
+membrosIncompletos =
+  [ Member 5 "Eve"
+  , Member 6 "Frank"   -- sem tarefas atribuídas
+  ]
+
+tarefasIncompletas :: [Task]
+tarefasIncompletas =
+  [ Task 10 "Tarefa sem responsável" "Tarefa ainda por atribuir" ToDo 2 Nothing []
+  , Task 11 "Tarefa com dependência inexistente" "Depende da tarefa 999, que não existe" ToDo 3 (Just 5) [999]
+  ]
+
+-- | Projeto com os cenários de erro: tarefa sem responsável, membro sem tarefas
+--   e dependência apontada a um ID inexistente.
+projetoIncompleto :: Project
+projetoIncompleto =
+  Project 3 "Projeto Incompleto" "Projeto com cenários de erro e limite" membrosIncompletos tarefasIncompletas
+
 -- Lista inicial de projetos
 estadoInicial :: [Project]
-estadoInicial = [projeto]
+estadoInicial = [projeto, projetoVazio, projetoIncompleto]

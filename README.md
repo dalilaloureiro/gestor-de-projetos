@@ -17,7 +17,7 @@ O **gestor-de-projetos** é uma aplicação de linha de comandos, escrita em Has
 
 ## 3. Funcionalidades
 
-> **Nota:** esta lista descreve o âmbito completo do projeto. Na Fase 1 está implementado apenas o subconjunto descrito na secção 6: modelo de domínio, consultas, filtros, progresso e deteção de bloqueios. Tudo o resto está marcado como Fase 2/3.
+> **Nota:** esta lista descreve o âmbito completo do projeto. Depois da Fase 2 estão implementados o modelo de domínio, as consultas, os filtros, o progresso, a deteção de bloqueios, as transições de estado, a validação de dependências, as agregações e o relatório de projeto (ver secção 6). A criação e edição de entidades, a pesquisa por texto, o parsing, a persistência e o menu pertencem à Fase 3.
 
 ### 3.1 Gestão de entidades
 - Criar, listar e consultar **projetos**.
@@ -84,11 +84,11 @@ A regra de transição recusa saltos (`ToDo` → `Done`) e recuos (`Review` → 
 | **ADTs e records** | `TaskStatus`, `Member`, `Task`, `Project`. |
 | **Pattern matching** | Transições de estado, formatação de relatórios, parsing. |
 | **Recursão** | Percorrer listas de projetos/tarefas, deteção de dependências (possivelmente recursiva), cálculo de progresso. |
-| **Funções de ordem superior** | Fase 2: filtros combináveis e critérios de ordenação. |
+| **Funções de ordem superior** | Fase 2: predicados combináveis (`isStatus`, `isPriority`, `isAssignee`) passados a `filter`, com currying em `filterByStatus`/`filterByPriority`/`filterByAssignee`. |
 | **`map` / `filter` / `fold`** | Fase 1: `filter` em `filterByStatus`/`filterByPriority`/`filterByAssignee`. Fase 2: pipelines e `fold`. |
 | **Composição** | Fase 2: pipelines de filtragem e formatação. |
 | **`Maybe`** | Pesquisa de tarefas/projetos/membros por ID; tarefa sem responsável. |
-| **`Either`** | Fase 2: validação de transições de estado e criação de entidades; Fase 3: parsing de ficheiros. |
+| **`Either`** | Fase 2: `transitionTask` e `validateDependencies`; Fase 3: parsing de ficheiros. |
 | **IO separado do núcleo** | Módulo `Domain` puro; módulo `Main`/`IO` apenas para interação e persistência. |
 | **Modularização** | `Model`, `Domain`, `Parsing`, `Persistence`, `Reports`, `Main`. |
 | **Testes** | Testes das funções puras com casos normais, limites e erros. |
@@ -103,14 +103,41 @@ A regra de transição recusa saltos (`ToDo` → `Done`) e recuos (`Review` → 
 - Dados de teste pequenos (`data/Seed.hs`) e suite HUnit (`test/Spec.hs`).
 - `README.md`, `docs/modelo.md`, `docs/dados_teste.md`, `docs/guiao_fase1.md` e histórico Git.
 
-### Fase 2: lógica funcional e transformação de dados
-- Implementar a maioria da lógica de domínio: transições de estado, prioridade efetiva, deteção de bloqueios.
+### Fase 2 — Lógica Funcional e Transformação de Dados (concluída)
+
+Plano inicial, cumprido com uma simplificação (a prioridade efetiva e o ADT `Sprint` foram removidos):
+- Implementar a maioria da lógica de domínio: transições de estado e deteção de bloqueios.
 - Introduzir HOF, pipelines com `map`/`filter`/`fold` e composição.
 - Tratamento explícito com `Maybe`/`Either`.
 - Testes de casos normais, limites e erros.
 - Relatório puro de projeto em `Reports.hs`.
 - Separação crescente entre lógica funcional e IO.
 - Atualização de README e documentação.
+
+O que foi adicionado:
+
+| Área | Implementação | Módulo |
+|---|---|---|
+| Transições de estado | `validTransitions`, `canTransition`, `transitionTask :: Task -> TaskStatus -> Either String Task` | `Domain` |
+| Validação de dependências | `validateDependencies :: [TaskId] -> [Task] -> Either String [TaskId]`, ao lado do `isBlocked` da Fase 1 | `Domain` |
+| Agregações com `foldr` | `countByStatus`, `totalPriorityScore` | `Domain` |
+| Predicados e filtros | `isStatus`, `isPriority`, `isAssignee`; `filterByStatus`/`filterByPriority`/`filterByAssignee` como composições | `Domain` |
+| Pipelines e composição | `taskTitles`, `taskTitlesByStatus` (`map f . filter p`), `tasksOfMember` | `Domain` |
+| Relatório puro | `projectReport`, `formatPercentage`, `formatTaskLine`, sem IO | `Reports` |
+| Dados de erro e limite | projeto sem tarefas, tarefa sem responsável, membro sem tarefas, dependência inexistente | `data/Seed.hs` |
+| Testes | 36 casos HUnit com `Just`/`Nothing` e `Right`/`Left` | `test/Spec.hs` |
+
+Como testar:
+
+```bash
+cabal build all     # compila sem warnings
+cabal test          # 36 casos, todos a passar
+cabal repl          # para experimentar as funções puras
+```
+
+Documentação de apoio: `docs/documentacao_fase2.md` (funções de domínio),
+`docs/dados_teste_fase2.md` (cenários de erro do seed) e
+`docs/guiao_fase2.md` (guião de demonstração).
 
 ### Fase 3: aplicação final, apresentação e defesa
 - Aplicação integrada e executável com menu textual.

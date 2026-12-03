@@ -12,7 +12,7 @@ As expectativas do framework (secção 5.2 do PDF) e onde são cumpridas:
 
 | Expectativa do framework | Onde se concretiza |
 |---|---|
-| **Funcionalidades** — maioria da lógica de domínio implementada | A1–A4, B1–B3 |
+| **Funcionalidades** — maioria da lógica de domínio implementada | A2–A4, B1–B3 |
 | **HOF** — funções que recebem ou devolvem funções | B1, B2, B3 |
 | **Pipelines** — `map`, `filter`, `fold` e composição | A3, B2, B3 |
 | **Erros** — tratamento explícito com `Maybe` e/ou `Either` | A2, A4, C3 |
@@ -22,13 +22,18 @@ As expectativas do framework (secção 5.2 do PDF) e onde são cumpridas:
 
 Entregáveis da Fase 2 (checklist do framework):
 
-- [ ] Maioria da lógica de domínio implementada
-- [ ] Utilização adequada de funções de ordem superior (HOF)
-- [ ] Uso de `map`, `filter`, `fold` e composição quando apropriado
-- [ ] Tratamento explícito de erros com `Maybe` e/ou `Either`
-- [ ] Testes com casos normais, casos limite e situações de erro
-- [ ] Separação crescente entre lógica funcional e IO
-- [ ] `README.md` e documentação atualizados
+- [x] Maioria da lógica de domínio implementada
+- [x] Utilização adequada de funções de ordem superior (HOF)
+- [x] Uso de `map`, `filter`, `fold` e composição quando apropriado
+- [x] Tratamento explícito de erros com `Maybe` e/ou `Either`
+- [x] Testes com casos normais, casos limite e situações de erro
+- [x] Separação crescente entre lógica funcional e IO
+- [x] `README.md` e documentação atualizados
+
+> Nota: a HOF utilizada é a da biblioteca (`filter`, `map`, `foldr`, `maybe`,
+> `concatMap`) e o currying dos filtros. Não existe uma função do grupo que
+> receba uma função como argumento — a que existia neste plano foi removida na
+> simplificação por não ser usada.
 
 ### Fora do âmbito da Fase 2
 
@@ -63,7 +68,7 @@ Princípio orientador do framework (secção 13): *"O objetivo não é maximizar
 
 | # | Tarefa | Entregável | Depende de |
 |---|---|---|---|
-| A1 | **Prioridade efetiva** em função pura: `effectivePriority :: Task -> Int -> Priority`, onde `Int` = dias restantes até ao fim do sprint (ex.: ≤3 dias soma 1, com saturação em 4 = `Critical`). O cálculo dos dias a partir do prazo é Fase 3, por isso entra como argumento — mantém a função pura e testável | `src/Domain.hs` | — |
+| A1 | **Prioridade efetiva** — *removida na simplificação* (`6be10d9`). O ADT `Sprint` e `effectivePriority` deixaram de existir; `Priority` passou a `Int` (1–4) e `showPriority` mapeia `Low`/`Medium`/`High`/`Critical` | `src/Model.hs`, `src/Domain.hs` | — |
 | A2 | **Transições de estado com `Either`**: `validTransitions`, `canTransition`, `transitionTask :: Task -> TaskStatus -> Either String Task`, com mensagens de erro explicativas | `src/Domain.hs` | — |
 | A3 | **Agregações com `fold`**: `countByStatus`, `totalPriorityScore` (usar `foldr`/`foldl'` de forma natural, com comentário a justificar) | `src/Domain.hs` | — |
 | A4 | **Validação de dependências com `Either`**: `validateDependencies :: [TaskId] -> [Task] -> Either String [TaskId]` para IDs inexistentes. **Não alterar** `isBlocked :: TaskId -> [Task] -> Bool` (contrato da Fase 1, já testado) | `src/Domain.hs` | — |
@@ -142,17 +147,17 @@ Princípio orientador do framework (secção 13): *"O objetivo não é maximizar
 
 ## 5. Critérios de Aceitação da Fase 2 (checklist coletivo)
 
-- [ ] `cabal build` passa sem erros nem warnings.
-- [ ] `cabal test` passa na totalidade.
-- [ ] Transições de estado e validação de dependências devolvem `Either String` com mensagens significativas.
-- [ ] As funções usam `map`, `filter`/`fold` e composição onde tornam o código mais claro.
-- [ ] `Domain.hs` não importa módulos de IO.
-- [ ] `Reports.hs` produz relatórios puros (sem IO).
-- [ ] Testes cobrem casos normais, limite e erro (`Just`/`Nothing`, `Right`/`Left`).
-- [ ] `data/Seed.hs` cobre casos normais, limite e erro.
-- [ ] `docs/documentacao_fase2.md`, `docs/dados_teste_fase2.md` e `docs/guiao_fase2.md` existem.
-- [ ] `README.md` atualizado com a secção da Fase 2.
-- [ ] Nenhum entregável da Fase 3 (parsing, persistência, menu, IO) foi antecipado.
+- [x] `cabal build` passa sem erros nem warnings.
+- [x] `cabal test` passa na totalidade.
+- [x] Transições de estado e validação de dependências devolvem `Either String` com mensagens significativas.
+- [x] As funções usam `map`, `filter`/`fold` e composição onde tornam o código mais claro.
+- [x] `Domain.hs` não importa módulos de IO.
+- [x] `Reports.hs` produz relatórios puros (sem IO).
+- [x] Testes cobrem casos normais, limite e erro (`Just`/`Nothing`, `Right`/`Left`).
+- [x] `data/Seed.hs` cobre casos normais, limite e erro.
+- [x] `docs/documentacao_fase2.md`, `docs/dados_teste_fase2.md` e `docs/guiao_fase2.md` existem.
+- [x] `README.md` atualizado com a secção da Fase 2.
+- [x] Nenhum entregável da Fase 3 (parsing, persistência, menu, IO) foi antecipado.
 
 ---
 
