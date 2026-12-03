@@ -303,6 +303,54 @@ testNothingOnEmpty = TestCase $ do
   assertEqual "findMember em projeto sem membros" Nothing
     (Domain.findMember 1 testProject { projectMembers = [] })
 
+-- Fase 2: cenários de erro e limite do Seed ----------------------------------
+
+testSeedEmptyProject :: Test
+testSeedEmptyProject = TestCase $ do
+  assertEqual "seed: projeto vazio encontra-se por ID" (Just projetoVazio)
+    (Domain.findProject 2 estadoInicial)
+  assertEqual "seed: projeto sem tarefas não tem a tarefa 1" Nothing
+    (Domain.findTask 1 projetoVazio)
+  assertEqual "seed: projeto sem membros não tem o membro 1" Nothing
+    (Domain.findMember 1 projetoVazio)
+  assertEqual "seed: progresso de projeto sem tarefas" 0.0
+    (Domain.progressProject projetoVazio)
+
+testSeedUnassignedTask :: Test
+testSeedUnassignedTask = TestCase $ do
+  case Domain.findTask 10 projetoIncompleto of
+    Nothing -> assertFailure "seed: a tarefa 10 devia existir"
+    Just task -> do
+      assertEqual "seed: tarefa 10 sem responsável" Nothing (taskAssignee task)
+      assertBool "seed: tarefa sem responsável não pertence a Eve"
+        (not (Domain.isAssignee 5 task))
+  assertEqual "seed: filtro por Eve devolve só a tarefa 11" [11]
+    (map taskId (Domain.filterByAssignee 5 (projectTasks projetoIncompleto)))
+
+testSeedMemberWithoutTasks :: Test
+testSeedMemberWithoutTasks = TestCase $ do
+  assertEqual "seed: Frank existe" (Just (Member 6 "Frank"))
+    (Domain.findMember 6 projetoIncompleto)
+  assertEqual "seed: membro sem tarefas" []
+    (Domain.tasksOfMember 6 projetoIncompleto)
+
+testSeedMissingDependency :: Test
+testSeedMissingDependency = TestCase $ do
+  let tasks = projectTasks projetoIncompleto
+  assertEqual "seed: dependência inexistente devolve Left"
+    (Left "ID de dependência inexistente: 999")
+    (Domain.validateDependencies [999] tasks)
+  assertEqual "seed: dependências existentes devolvem Right"
+    (Right [10, 11]) (Domain.validateDependencies [10, 11] tasks)
+  assertBool "seed: tarefa 11 bloqueada por dependência inexistente"
+    (Domain.isBlocked 11 tasks)
+
+testSeedMissingIds :: Test
+testSeedMissingIds = TestCase $ do
+  assertEqual "seed: findProject 99" Nothing (Domain.findProject 99 estadoInicial)
+  assertEqual "seed: findTask 99" Nothing (Domain.findTask 99 projetoIncompleto)
+  assertEqual "seed: findMember 99" Nothing (Domain.findMember 99 projetoIncompleto)
+
 -- Suite principal -------------------------------------------------------------
 
 tests :: Test
@@ -338,6 +386,11 @@ tests = TestList
   , testDependencyErrors
   , testNothingOnEmpty
   , testAllInvalidTransitions
+  , testSeedEmptyProject
+  , testSeedUnassignedTask
+  , testSeedMemberWithoutTasks
+  , testSeedMissingDependency
+  , testSeedMissingIds
   ]
 
 main :: IO ()
