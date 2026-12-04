@@ -9,7 +9,7 @@ cabal build all
 cabal test
 ```
 
-Mostrar que o build passa sem warnings e que a suite termina em `PASS` (36 testes).
+Mostrar que o build passa sem warnings e que a suite termina em `PASS` (12 casos, 91 asserções).
 
 ## 1. Modelo de domínio — `src/Model.hs` (1 min)
 
@@ -69,7 +69,7 @@ Demonstração sobre o seed:
 
 ## 6. Testes — `test/Spec.hs` (30 s)
 
-- 36 casos HUnit: consultas existentes e inexistentes, filtros, progresso (projeto sem tarefas, todas `Done`), bloqueios (sem dependências, dependência `Done`, pendente, inexistente), formatação e os cenários de erro do `Seed` da Fase 2 (`docs/dados_teste_fase2.md`).
+- 12 casos HUnit: um por assunto (consultas, filtros, transições, validação de dependências, agregações, progresso, bloqueios, formatação, pipelines, relatório e os dois do `Seed`), com 91 asserções no total. Incluem consultas inexistentes, listas vazias, projeto sem tarefas, todas `Done`, bloqueios (sem dependências, dependência `Done`, pendente, inexistente) e os cenários de erro do `Seed` da Fase 2 (`docs/dados_teste_fase2.md`).
 - Parte dos testes usa os dados do `Seed`, a outra parte fixtures mínimos para casos limite.
 
 ## Perguntas previsíveis do professor

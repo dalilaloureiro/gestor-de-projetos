@@ -125,13 +125,13 @@ O que foi adicionado:
 | Pipelines e composição | `taskTitles`, `taskTitlesByStatus` (`map f . filter p`), `tasksOfMember` | `Domain` |
 | Relatório puro | `projectReport`, `formatPercentage`, `formatTaskLine`, sem IO | `Reports` |
 | Dados de erro e limite | projeto sem tarefas, tarefa sem responsável, membro sem tarefas, dependência inexistente | `data/Seed.hs` |
-| Testes | 36 casos HUnit com `Just`/`Nothing` e `Right`/`Left` | `test/Spec.hs` |
+| Testes | 12 casos HUnit (91 asserções) com `Just`/`Nothing` e `Right`/`Left` | `test/Spec.hs` |
 
 Como testar:
 
 ```bash
 cabal build all     # compila sem warnings
-cabal test          # 36 casos, todos a passar
+cabal test          # 12 casos (91 asserções), todos a passar
 cabal repl          # para experimentar as funções puras
 ```
 

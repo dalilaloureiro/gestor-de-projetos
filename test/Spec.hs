@@ -1,20 +1,18 @@
 {-|
 Module      : Spec
-Description : Suite de testes para o núcleo funcional (Domain e Reports)
+Description : Suite de testes do núcleo funcional (Domain e Reports)
 
-Testes das funções puras principais:
-- Consultas (findProject, findTask, findMember)
-- Filtros (por estado, prioridade e responsável)
-- Recursão justificada: progressProject, isBlocked
-- Formatação (showStatus, showPriority)
-- Pipelines (taskTitles, taskTitlesByStatus, tasksOfMember)
-- Relatório puro de projeto (projectReport)
-- Situações de erro: Left e Nothing
-- Dados de demonstração (módulo Seed) usados como cenário real
+A suite está organizada por assunto: cada 'TestCase' junta as asserções que
+testam a mesma coisa (consultas, filtros, transições, agregações, progresso,
+bloqueios, formatação, pipelines, relatório e dados do 'Seed').
 
-Casos normais, limites (listas vazias) e consultas sem resultado.
+Cobrimos três tipos de situação, como a Fase 2 pede:
+- casos normais: a operação devolve o resultado esperado;
+- casos limite: listas vazias, projeto sem tarefas, membro sem tarefas;
+- situações de erro: 'Left' nas validações e 'Nothing' nas consultas.
 
-Framework: HUnit (simples, sem dependências pesadas)
+Framework: HUnit. Cada 'assertEqual' leva um rótulo para que a falha diga
+logo qual verificação correu mal.
 -}
 module Main (main) where
 
@@ -27,7 +25,10 @@ import qualified Reports
 import Seed
 import System.Exit (exitFailure)
 
--- Dados de teste mínimos ------------------------------------------------------
+-- Fixtures --------------------------------------------------------------------
+-- Dados pequenos criados aqui dentro. Usam-se nos testes do 'Domain' e do
+-- 'Reports' para controlar exatamente o que está a ser testado. O 'Seed'
+-- (dados de demonstração) é verificado à parte, nos dois últimos casos.
 
 testMember1 :: Member
 testMember1 = Member 1 "Alice"
@@ -35,6 +36,9 @@ testMember1 = Member 1 "Alice"
 testMember2 :: Member
 testMember2 = Member 2 "Bob"
 
+-- Um projeto vazio: as tarefas são acrescentadas em cada teste que precise.
+-- A sintaxe @projeto { campo = valor }@ devolve uma cópia do registo com esse
+-- campo trocado; o original não é alterado (não há mutação em Haskell).
 testProject :: Project
 testProject = Project 1 "Projeto Teste" "Descrição" [testMember1, testMember2] []
 
@@ -44,228 +48,70 @@ testTaskTodo = Task 1 "Tarefa 1" "Desc" ToDo 2 Nothing []
 testTaskDone :: Task
 testTaskDone = Task 2 "Tarefa 2" "Desc" Done 3 Nothing []
 
--- Testes ---------------------------------------------------------------------
+-- Consultas por ID ------------------------------------------------------------
 
-testFindProject :: Test
-testFindProject = TestCase $ do
-  let projectList = [testProject]
-  assertEqual "findProject existente" (Just testProject) (Domain.findProject 1 projectList)
-  assertEqual "findProject inexistente" Nothing (Domain.findProject 999 projectList)
+testConsultas :: Test
+testConsultas = TestCase $ do
+  -- findProject: um projeto existente, um ID que não existe e uma lista vazia.
+  assertEqual "findProject existente" (Just testProject) (Domain.findProject 1 [testProject])
+  assertEqual "findProject inexistente" Nothing (Domain.findProject 999 [testProject])
+  assertEqual "findProject em lista vazia" Nothing (Domain.findProject 1 [])
 
-testFindTask :: Test
-testFindTask = TestCase $ do
   let proj = testProject { projectTasks = [testTaskTodo, testTaskDone] }
   assertEqual "findTask existente" (Just testTaskTodo) (Domain.findTask 1 proj)
   assertEqual "findTask inexistente" Nothing (Domain.findTask 999 proj)
+  assertEqual "findTask em projeto sem tarefas" Nothing (Domain.findTask 1 testProject)
 
-testFindMember :: Test
-testFindMember = TestCase $ do
   assertEqual "findMember existente" (Just testMember2) (Domain.findMember 2 testProject)
   assertEqual "findMember inexistente" Nothing (Domain.findMember 999 testProject)
+  assertEqual "findMember em projeto sem membros" Nothing
+    (Domain.findMember 1 (testProject { projectMembers = [] }))
 
-testFilterByStatus :: Test
-testFilterByStatus = TestCase $ do
+-- Filtros por estado, prioridade e responsável --------------------------------
+
+testFiltros :: Test
+testFiltros = TestCase $ do
   let tasks = [testTaskTodo, testTaskDone]
+  -- Estado: um resultado em cada estado e nenhum num estado sem tarefas.
   assertEqual "filterByStatus ToDo" [testTaskTodo] (Domain.filterByStatus ToDo tasks)
   assertEqual "filterByStatus Done" [testTaskDone] (Domain.filterByStatus Done tasks)
   assertEqual "filterByStatus vazio" [] (Domain.filterByStatus Review tasks)
-
-testFilterByPriority :: Test
-testFilterByPriority = TestCase $ do
-  let tasks = [testTaskTodo, testTaskDone]
+  -- Prioridade: a escala é 1 a 4, por isso 2 e 3 distinguem as duas tarefas.
   assertEqual "filterByPriority 2" [testTaskTodo] (Domain.filterByPriority 2 tasks)
   assertEqual "filterByPriority 3" [testTaskDone] (Domain.filterByPriority 3 tasks)
-
-testFilterByAssignee :: Test
-testFilterByAssignee = TestCase $ do
+  -- Responsável: a tarefa sem responsável (Nothing) nunca entra num filtro.
   let taskAssigned = testTaskTodo { taskAssignee = Just 1 }
-  let tasks = [taskAssigned, testTaskDone]
-  assertEqual "filterByAssignee 1" [taskAssigned] (Domain.filterByAssignee 1 tasks)
-  assertEqual "filterByAssignee 999" [] (Domain.filterByAssignee 999 tasks)
+  assertEqual "filterByAssignee 1" [taskAssigned]
+    (Domain.filterByAssignee 1 [taskAssigned, testTaskDone])
+  assertEqual "filterByAssignee inexistente" []
+    (Domain.filterByAssignee 999 [taskAssigned, testTaskDone])
 
-testTransitionTask :: Test
-testTransitionTask = TestCase $ do
-  assertBool "ToDo -> InProgress permitido"
-    (Domain.canTransition ToDo InProgress)
-  assertBool "InProgress -> Review permitido"
-    (Domain.canTransition InProgress Review)
-  assertBool "Review -> Done permitido"
-    (Domain.canTransition Review Done)
-  assertBool "não permite saltar estados"
-    (not (Domain.canTransition ToDo Done))
+-- Transições de estado --------------------------------------------------------
+
+testTransicoes :: Test
+testTransicoes = TestCase $ do
+  -- As três transições que a regra aceita: sempre um estado de cada vez.
+  assertBool "ToDo -> InProgress permitido" (Domain.canTransition ToDo InProgress)
+  assertBool "InProgress -> Review permitido" (Domain.canTransition InProgress Review)
+  assertBool "Review -> Done permitido" (Domain.canTransition Review Done)
+  assertBool "não permite saltar estados" (not (Domain.canTransition ToDo Done))
+
+  -- Numa transição válida, só o estado muda; o resto da tarefa fica igual.
   assertEqual "transição válida atualiza apenas o estado"
     (Right (testTaskTodo { taskStatus = InProgress }))
     (Domain.transitionTask testTaskTodo InProgress)
+
+  -- As mensagens são comparadas à letra de propósito: é este o texto que
+  -- aparece ao utilizador, por isso se alguém o mudar o teste avisa.
   assertEqual "repetir o estado atual é inválido"
     (Left "Transição de estado inválida: ToDo -> ToDo")
     (Domain.transitionTask testTaskTodo ToDo)
   assertEqual "não permite voltar atrás"
     (Left "Transição de estado inválida: InProgress -> ToDo")
     (Domain.transitionTask (testTaskTodo { taskStatus = InProgress }) ToDo)
-  assertEqual "transição inválida explica o erro"
+  assertEqual "ToDo não salta para Done"
     (Left "Transição de estado inválida: ToDo -> Done")
     (Domain.transitionTask testTaskTodo Done)
-
-testCountByStatus :: Test
-testCountByStatus = TestCase $ do
-  let tasks = [testTaskTodo, testTaskDone]
-  assertEqual "conta tarefas ToDo" 1 (Domain.countByStatus ToDo tasks)
-  assertEqual "conta tarefas Done" 1 (Domain.countByStatus Done tasks)
-  assertEqual "estado sem tarefas dá zero" 0 (Domain.countByStatus Review tasks)
-  assertEqual "lista vazia dá zero" 0 (Domain.countByStatus Done [])
-
-testTotalPriorityScore :: Test
-testTotalPriorityScore = TestCase $ do
-  let tasks =
-        [ testTaskTodo { taskPriority = 1 }
-        , testTaskTodo { taskPriority = 2 }
-        , testTaskTodo { taskPriority = 3 }
-        , testTaskTodo { taskPriority = 4 }
-        ]
-  assertEqual "soma as prioridades das quatro tarefas" 10
-    (Domain.totalPriorityScore tasks)
-  assertEqual "lista vazia tem pontuação zero" 0
-    (Domain.totalPriorityScore [])
-
-testValidateDependencies :: Test
-testValidateDependencies = TestCase $ do
-  let tasks = [testTaskTodo, testTaskDone]
-  assertEqual "dependências existentes são devolvidas"
-    (Right [2, 1]) (Domain.validateDependencies [2, 1] tasks)
-  assertEqual "lista vazia de dependências é válida"
-    (Right []) (Domain.validateDependencies [] tasks)
-  assertEqual "ID inexistente devolve erro"
-    (Left "ID de dependência inexistente: 99")
-    (Domain.validateDependencies [99] tasks)
-  assertEqual "devolve erro se uma dependência posterior não existe"
-    (Left "ID de dependência inexistente: 99")
-    (Domain.validateDependencies [2, 99] tasks)
-
-testProgressProject :: Test
-testProgressProject = TestCase $ do
-  let proj = testProject { projectTasks = [testTaskDone, testTaskTodo] }
-  -- 1 de 2 concluído -> 50%
-  assertEqual "progressProject" 50.0 (Domain.progressProject proj)
-
-testProgressProjectEmpty :: Test
-testProgressProjectEmpty = TestCase $ do
-  assertEqual "progressProject sem tarefas" 0.0 (Domain.progressProject testProject)
-
-testIsBlockedNoDeps :: Test
-testIsBlockedNoDeps = TestCase $ do
-  let tasks = [testTaskTodo]
-  assertBool "isBlocked sem dependências" (not (Domain.isBlocked 1 tasks))
-
-testIsBlockedWithDoneDep :: Test
-testIsBlockedWithDoneDep = TestCase $ do
-  let taskDep = testTaskTodo { taskId = 1, taskDependsOn = [2] }
-  let taskDone = testTaskDone { taskId = 2 }
-  let tasks = [taskDep, taskDone]
-  assertBool "isBlocked com dependência Done" (not (Domain.isBlocked 1 tasks))
-
-testIsBlockedWithPendingDep :: Test
-testIsBlockedWithPendingDep = TestCase $ do
-  let taskDep = testTaskTodo { taskId = 1, taskDependsOn = [2] }
-  let taskTodo = testTaskTodo { taskId = 2 }
-  let tasks = [taskDep, taskTodo]
-  assertBool "isBlocked com dependência ToDo" (Domain.isBlocked 1 tasks)
-
-testIsBlockedWithMissingDep :: Test
-testIsBlockedWithMissingDep = TestCase $ do
-  let taskDep = testTaskTodo { taskDependsOn = [999] }
-  assertBool "isBlocked com dependência inexistente" (Domain.isBlocked 1 [taskDep])
-
-testIsBlockedMissingTask :: Test
-testIsBlockedMissingTask = TestCase $ do
-  assertBool "isBlocked de tarefa inexistente" (not (Domain.isBlocked 999 [testTaskTodo]))
-
-testShowStatusAndPriority :: Test
-testShowStatusAndPriority = TestCase $ do
-  assertEqual "showStatus ToDo" "ToDo" (Domain.showStatus ToDo)
-  assertEqual "showStatus Done" "Done" (Domain.showStatus Done)
-  assertEqual "showPriority 4" "Critical" (Domain.showPriority 4)
-  assertEqual "showPriority 1" "Low" (Domain.showPriority 1)
-
--- Testes sobre os dados de demonstração (Seed) --------------------------------
-
-testSeedFind :: Test
-testSeedFind = TestCase $ do
-  assertEqual "seed: findProject 1" (Just projeto) (Domain.findProject 1 estadoInicial)
-  assertEqual "seed: findTask 4" (Just (tarefasProjeto !! 3)) (Domain.findTask 4 projeto)
-  assertEqual "seed: findMember 4" (Just (membros !! 3)) (Domain.findMember 4 projeto)
-
-testSeedProgressProject :: Test
-testSeedProgressProject = TestCase $ do
-  let total = length tarefasProjeto
-      done = length (filter ((== Done) . taskStatus) tarefasProjeto)
-      expected = fromIntegral done / fromIntegral total * 100
-  assertEqual "seed: progressProject" expected (Domain.progressProject projeto)
-
-testSeedBlocked :: Test
-testSeedBlocked = TestCase $ do
-  -- tarefa 4 depende da 3, que está InProgress -> bloqueada
-  assertBool "seed: tarefa 4 bloqueada" (Domain.isBlocked 4 tarefasProjeto)
-  -- tarefa 3 não tem dependências -> não bloqueada
-  assertBool "seed: tarefa 3 desbloqueada" (not (Domain.isBlocked 3 tarefasProjeto))
-
-testSeedFilters :: Test
-testSeedFilters = TestCase $ do
-  assertEqual "seed: filtro Done" 2 (length (Domain.filterByStatus Done tarefasProjeto))
-  assertEqual "seed: filtro 3 (High)" 4 (length (Domain.filterByPriority 3 tarefasProjeto))
-  assertEqual "seed: filtro Alice" 4 (length (Domain.filterByAssignee 1 tarefasProjeto))
-  assertEqual "seed: filtro inexistente" [] (Domain.filterByAssignee 99 tarefasProjeto)
-
--- Fase 2: pipelines ----------------------------------------------------------
-
-testPipelines :: Test
-testPipelines = TestCase $ do
-  let tasks = [testTaskTodo, testTaskDone]
-  assertEqual "taskTitles mantém a ordem" ["Tarefa 1", "Tarefa 2"]
-    (Domain.taskTitles tasks)
-  assertEqual "taskTitles de lista vazia" [] (Domain.taskTitles [])
-  assertEqual "taskTitlesByStatus" ["Tarefa 2"]
-    (Domain.taskTitlesByStatus Done tasks)
-  assertEqual "taskTitlesByStatus sem resultados" []
-    (Domain.taskTitlesByStatus Review tasks)
-
-testTasksOfMember :: Test
-testTasksOfMember = TestCase $ do
-  let mine1 = testTaskTodo { taskAssignee = Just 1 }
-  let mine2 = testTaskDone { taskAssignee = Just 1 }
-  let proj = testProject { projectTasks = [mine1, mine2] }
-  assertEqual "tasksOfMember percorre as tarefas do projeto" [mine1, mine2]
-    (Domain.tasksOfMember 1 proj)
-  assertEqual "membro sem tarefas" [] (Domain.tasksOfMember 2 proj)
-
--- Fase 2: relatório puro -----------------------------------------------------
-
-testFormatPercentage :: Test
-testFormatPercentage = TestCase $ do
-  assertEqual "zero" "0.0%" (Reports.formatPercentage 0)
-  assertEqual "cem" "100.0%" (Reports.formatPercentage 100)
-  assertEqual "arredonda a uma casa" "66.7%" (Reports.formatPercentage (200 / 3))
-
-testFormatTaskLine :: Test
-testFormatTaskLine = TestCase $ do
-  assertEqual "sem responsável"
-    "#1 Tarefa 1 | ToDo | prioridade: Medium | responsável: sem responsável"
-    (Reports.formatTaskLine testTaskTodo)
-  assertEqual "com responsável"
-    "#2 Tarefa 2 | Done | prioridade: High | responsável: membro #1"
-    (Reports.formatTaskLine testTaskDone { taskAssignee = Just 1 })
-
-testProjectReport :: Test
-testProjectReport = TestCase $ do
-  let proj = testProject { projectTasks = [testTaskTodo, testTaskDone] }
-  let report = Reports.projectReport proj
-  assertBool "progresso a 50%" ("Progresso: 50.0%" `isInfixOf` report)
-  assertBool "conta tarefa ToDo" ("ToDo (1)" `isInfixOf` report)
-  assertBool "conta tarefa Done" ("Done (1)" `isInfixOf` report)
-
--- Fase 2: situações de erro --------------------------------------------------
-
-testTransitionErrors :: Test
-testTransitionErrors = TestCase $ do
   assertEqual "tarefa concluída não reabre"
     (Left "Transição de estado inválida: Done -> InProgress")
     (Domain.transitionTask testTaskDone InProgress)
@@ -274,50 +120,196 @@ testTransitionErrors = TestCase $ do
     (Domain.transitionTask testTaskTodo Review)
   assertEqual "Review não recua"
     (Left "Transição de estado inválida: Review -> InProgress")
-    (Domain.transitionTask testTaskTodo { taskStatus = Review } InProgress)
+    (Domain.transitionTask (testTaskTodo { taskStatus = Review }) InProgress)
 
-testDependencyErrors :: Test
-testDependencyErrors = TestCase $ do
-  assertEqual "sem tarefas, qualquer dependência é inexistente"
-    (Left "ID de dependência inexistente: 1")
-    (Domain.validateDependencies [1] [])
-  assertEqual "com vários erros, reporta o primeiro"
-    (Left "ID de dependência inexistente: 98")
-    (Domain.validateDependencies [98, 99] [testTaskTodo])
-
--- Das 16 combinações de estados, só as 3 de avanço são aceites.
-testAllInvalidTransitions :: Test
-testAllInvalidTransitions = TestCase $ do
+  -- Contagem de todas as combinações possíveis. 'minBound' e 'maxBound'
+  -- funcionam porque 'TaskStatus' deriva 'Enum' e 'Bounded', por isso
+  -- @[minBound .. maxBound]@ dá os quatro estados. São 4 x 4 = 16 pares e
+  -- apenas os 3 de avanço são aceites, logo 13 têm de devolver 'Left'.
+  -- Contamos com 'isLeft' em vez de listar as 13 mensagens uma a uma.
   let states = [minBound .. maxBound] :: [TaskStatus]
-  let results =
-        [ Domain.transitionTask testTaskTodo { taskStatus = from } to
+      results =
+        [ Domain.transitionTask (testTaskTodo { taskStatus = from }) to
         | from <- states
         , to <- states
         ]
-  assertEqual "13 transições devolvem Left" 13 (length (filter isLeft results))
+  assertEqual "13 das 16 combinações devolvem Left" 13 (length (filter isLeft results))
 
-testNothingOnEmpty :: Test
-testNothingOnEmpty = TestCase $ do
-  assertEqual "findProject em lista vazia" Nothing (Domain.findProject 1 [])
-  assertEqual "findTask em projeto sem tarefas" Nothing (Domain.findTask 1 testProject)
-  assertEqual "findMember em projeto sem membros" Nothing
-    (Domain.findMember 1 testProject { projectMembers = [] })
+-- Validação de dependências ---------------------------------------------------
 
--- Fase 2: cenários de erro e limite do Seed ----------------------------------
+testValidacaoDependencias :: Test
+testValidacaoDependencias = TestCase $ do
+  let tasks = [testTaskTodo, testTaskDone]
+  -- Caso normal: os IDs existem e a ordem original é mantida.
+  assertEqual "dependências existentes são devolvidas" (Right [2, 1])
+    (Domain.validateDependencies [2, 1] tasks)
+  assertEqual "lista vazia de dependências é válida" (Right [])
+    (Domain.validateDependencies [] tasks)
+  -- Erros: um ID que não existe, e o caso de não haver tarefas nenhumas.
+  assertEqual "ID inexistente devolve erro"
+    (Left "ID de dependência inexistente: 99")
+    (Domain.validateDependencies [99] tasks)
+  assertEqual "sem tarefas, qualquer dependência é inexistente"
+    (Left "ID de dependência inexistente: 1")
+    (Domain.validateDependencies [1] [])
+  -- Com vários IDs inválidos, o erro reportado é o do primeiro que falha.
+  assertEqual "com vários erros, reporta o primeiro"
+    (Left "ID de dependência inexistente: 98")
+    (Domain.validateDependencies [98, 99] tasks)
 
-testSeedEmptyProject :: Test
-testSeedEmptyProject = TestCase $ do
-  assertEqual "seed: projeto vazio encontra-se por ID" (Just projetoVazio)
+-- Agregações com foldr --------------------------------------------------------
+
+testAgregacoes :: Test
+testAgregacoes = TestCase $ do
+  let tasks = [testTaskTodo, testTaskDone]
+  assertEqual "conta tarefas ToDo" 1 (Domain.countByStatus ToDo tasks)
+  assertEqual "conta tarefas Done" 1 (Domain.countByStatus Done tasks)
+  assertEqual "estado sem tarefas dá zero" 0 (Domain.countByStatus Review tasks)
+  assertEqual "lista vazia dá zero" 0 (Domain.countByStatus Done [])
+
+  -- Prioridades 1 + 2 + 3 + 4 = 10. A lista vazia soma zero porque o
+  -- acumulador inicial do foldr é 0.
+  let prioridades =
+        [ testTaskTodo { taskPriority = 1 }
+        , testTaskTodo { taskPriority = 2 }
+        , testTaskTodo { taskPriority = 3 }
+        , testTaskTodo { taskPriority = 4 }
+        ]
+  assertEqual "soma as prioridades das quatro tarefas" 10
+    (Domain.totalPriorityScore prioridades)
+  assertEqual "lista vazia tem pontuação zero" 0
+    (Domain.totalPriorityScore [])
+
+-- Progresso de projeto --------------------------------------------------------
+
+testProgresso :: Test
+testProgresso = TestCase $ do
+  -- 1 de 2 concluída dá 50%. O caso limite é o projeto sem tarefas: não há
+  -- divisão por zero, o progresso é 0.0.
+  assertEqual "progressProject com metade concluída" 50.0
+    (Domain.progressProject (testProject { projectTasks = [testTaskDone, testTaskTodo] }))
+  assertEqual "progressProject sem tarefas" 0.0
+    (Domain.progressProject testProject)
+
+-- Deteção de bloqueios --------------------------------------------------------
+
+testBloqueios :: Test
+testBloqueios = TestCase $ do
+  -- Sem dependências não há bloqueio.
+  assertBool "sem dependências" (not (Domain.isBlocked 1 [testTaskTodo]))
+  -- Dependência concluída: a tarefa pode avançar.
+  assertBool "com dependência Done" (not (Domain.isBlocked 1 tasksDone))
+  -- Dependência ainda por fazer: fica bloqueada.
+  assertBool "com dependência ToDo" (Domain.isBlocked 1 tasksPending)
+  -- Dependência que não existe conta como por satisfazer, por isso bloqueia.
+  assertBool "com dependência inexistente" (Domain.isBlocked 1 tasksMissing)
+  -- E uma tarefa que não existe não está bloqueada (não há nada para avaliar).
+  assertBool "tarefa inexistente" (not (Domain.isBlocked 999 [testTaskTodo]))
+  where
+    tasksDone = [testTaskTodo { taskDependsOn = [2] }, testTaskDone { taskId = 2 }]
+    tasksPending = [testTaskTodo { taskDependsOn = [2] }, testTaskTodo { taskId = 2 }]
+    tasksMissing = [testTaskTodo { taskDependsOn = [999] }]
+
+-- Formatação ------------------------------------------------------------------
+
+testFormatacao :: Test
+testFormatacao = TestCase $ do
+  assertEqual "showStatus ToDo" "ToDo" (Domain.showStatus ToDo)
+  assertEqual "showStatus Done" "Done" (Domain.showStatus Done)
+  assertEqual "showPriority 4" "Critical" (Domain.showPriority 4)
+  assertEqual "showPriority 1" "Low" (Domain.showPriority 1)
+
+  -- 'formatPercentage' usa o printf e arredonda a uma casa decimal.
+  assertEqual "percentagem zero" "0.0%" (Reports.formatPercentage 0)
+  assertEqual "percentagem cem" "100.0%" (Reports.formatPercentage 100)
+  assertEqual "arredonda a uma casa" "66.7%" (Reports.formatPercentage (200 / 3))
+
+  -- A linha de tarefa junta os campos com " | " e troca o 'Nothing' por
+  -- "sem responsável". O texto exato é comparado para fixar o formato.
+  assertEqual "linha sem responsável"
+    "#1 Tarefa 1 | ToDo | prioridade: Medium | responsável: sem responsável"
+    (Reports.formatTaskLine testTaskTodo)
+  assertEqual "linha com responsável"
+    "#2 Tarefa 2 | Done | prioridade: High | responsável: membro #1"
+    (Reports.formatTaskLine (testTaskDone { taskAssignee = Just 1 }))
+
+-- Pipelines de transformação --------------------------------------------------
+
+testPipelines :: Test
+testPipelines = TestCase $ do
+  let tasks = [testTaskTodo, testTaskDone]
+  -- map: mantém a ordem e o número de elementos.
+  assertEqual "taskTitles mantém a ordem" ["Tarefa 1", "Tarefa 2"]
+    (Domain.taskTitles tasks)
+  assertEqual "taskTitles de lista vazia" [] (Domain.taskTitles [])
+  -- map f . filter p: primeiro seleciona, depois transforma.
+  assertEqual "taskTitlesByStatus" ["Tarefa 2"] (Domain.taskTitlesByStatus Done tasks)
+  assertEqual "taskTitlesByStatus sem resultados" []
+    (Domain.taskTitlesByStatus Review tasks)
+
+  -- tasksOfMember aplica o mesmo filtro, mas ao projeto inteiro.
+  let mine1 = testTaskTodo { taskAssignee = Just 1 }
+      mine2 = testTaskDone { taskAssignee = Just 1 }
+      proj = testProject { projectTasks = [mine1, mine2] }
+  assertEqual "tasksOfMember percorre as tarefas do projeto" [mine1, mine2]
+    (Domain.tasksOfMember 1 proj)
+  assertEqual "membro sem tarefas" [] (Domain.tasksOfMember 2 proj)
+
+-- Relatório de projeto --------------------------------------------------------
+
+testRelatorio :: Test
+testRelatorio = TestCase $ do
+  -- O relatório é uma String, por isso verificamos que contém as partes que
+  -- interessam em vez de comparar o texto todo (que muda com facilidade).
+  let proj = testProject { projectTasks = [testTaskTodo, testTaskDone] }
+      report = Reports.projectReport proj
+  assertBool "progresso a 50%" ("Progresso: 50.0%" `isInfixOf` report)
+  assertBool "conta tarefa ToDo" ("ToDo (1)" `isInfixOf` report)
+  assertBool "conta tarefa Done" ("Done (1)" `isInfixOf` report)
+
+-- Dados de demonstração (Seed): casos normais ---------------------------------
+-- O Seed é compilado com a suite, por isso estes testes também servem para
+-- garantir que os dados de demonstração continuam coerentes com o modelo.
+
+testSeedCasosNormais :: Test
+testSeedCasosNormais = TestCase $ do
+  assertEqual "seed: findProject 1" (Just projeto) (Domain.findProject 1 estadoInicial)
+  -- O operador '!!' vai buscar o n-ésimo elemento. A quarta tarefa (índice 3)
+  -- é a de ID 4; o teste falha se a ordem da lista mudar.
+  assertEqual "seed: findTask 4" (Just (tarefasProjeto !! 3)) (Domain.findTask 4 projeto)
+  assertEqual "seed: findMember 4" (Just (membros !! 3)) (Domain.findMember 4 projeto)
+
+  -- O progresso é calculado no próprio teste a partir da lista, para não
+  -- termos um número mágico que se desatualiza quando o Seed muda.
+  let total = length tarefasProjeto
+      done = length (filter ((== Done) . taskStatus) tarefasProjeto)
+      expected = fromIntegral done / fromIntegral total * 100
+  assertEqual "seed: progressProject" expected (Domain.progressProject projeto)
+
+  -- A tarefa 4 depende da 3, que está InProgress; a 3 não depende de nada.
+  assertBool "seed: tarefa 4 bloqueada" (Domain.isBlocked 4 tarefasProjeto)
+  assertBool "seed: tarefa 3 desbloqueada" (not (Domain.isBlocked 3 tarefasProjeto))
+
+  assertEqual "seed: filtro Done" 2 (length (Domain.filterByStatus Done tarefasProjeto))
+  assertEqual "seed: filtro 3 (High)" 4 (length (Domain.filterByPriority 3 tarefasProjeto))
+  assertEqual "seed: filtro Alice" 4 (length (Domain.filterByAssignee 1 tarefasProjeto))
+  assertEqual "seed: filtro inexistente" [] (Domain.filterByAssignee 99 tarefasProjeto)
+
+-- Dados de demonstração (Seed): casos de erro e limite ------------------------
+-- Cenários documentados em docs/dados_teste_fase2.md.
+
+testSeedCasosErro :: Test
+testSeedCasosErro = TestCase $ do
+  -- Projeto sem tarefas nem membros: as consultas falham e o progresso é 0.
+  assertEqual "seed: projeto vazio por ID" (Just projetoVazio)
     (Domain.findProject 2 estadoInicial)
-  assertEqual "seed: projeto sem tarefas não tem a tarefa 1" Nothing
-    (Domain.findTask 1 projetoVazio)
-  assertEqual "seed: projeto sem membros não tem o membro 1" Nothing
-    (Domain.findMember 1 projetoVazio)
-  assertEqual "seed: progresso de projeto sem tarefas" 0.0
+  assertEqual "seed: projeto sem tarefas" Nothing (Domain.findTask 1 projetoVazio)
+  assertEqual "seed: projeto sem membros" Nothing (Domain.findMember 1 projetoVazio)
+  assertEqual "seed: progresso de projeto vazio" 0.0
     (Domain.progressProject projetoVazio)
 
-testSeedUnassignedTask :: Test
-testSeedUnassignedTask = TestCase $ do
+  -- Tarefa sem responsável: o campo é Nothing, por isso não aparece em
+  -- nenhum filtro por responsável. Só a tarefa 11 é da Eve.
   case Domain.findTask 10 projetoIncompleto of
     Nothing -> assertFailure "seed: a tarefa 10 devia existir"
     Just task -> do
@@ -327,15 +319,14 @@ testSeedUnassignedTask = TestCase $ do
   assertEqual "seed: filtro por Eve devolve só a tarefa 11" [11]
     (map taskId (Domain.filterByAssignee 5 (projectTasks projetoIncompleto)))
 
-testSeedMemberWithoutTasks :: Test
-testSeedMemberWithoutTasks = TestCase $ do
+  -- Membro que existe mas não tem tarefas.
   assertEqual "seed: Frank existe" (Just (Member 6 "Frank"))
     (Domain.findMember 6 projetoIncompleto)
   assertEqual "seed: membro sem tarefas" []
     (Domain.tasksOfMember 6 projetoIncompleto)
 
-testSeedMissingDependency :: Test
-testSeedMissingDependency = TestCase $ do
+  -- Dependência apontada a um ID que não existe: a validação devolve Left e a
+  -- tarefa conta como bloqueada.
   let tasks = projectTasks projetoIncompleto
   assertEqual "seed: dependência inexistente devolve Left"
     (Left "ID de dependência inexistente: 999")
@@ -345,8 +336,7 @@ testSeedMissingDependency = TestCase $ do
   assertBool "seed: tarefa 11 bloqueada por dependência inexistente"
     (Domain.isBlocked 11 tasks)
 
-testSeedMissingIds :: Test
-testSeedMissingIds = TestCase $ do
+  -- IDs que não existem em nenhuma das consultas.
   assertEqual "seed: findProject 99" Nothing (Domain.findProject 99 estadoInicial)
   assertEqual "seed: findTask 99" Nothing (Domain.findTask 99 projetoIncompleto)
   assertEqual "seed: findMember 99" Nothing (Domain.findMember 99 projetoIncompleto)
@@ -355,42 +345,18 @@ testSeedMissingIds = TestCase $ do
 
 tests :: Test
 tests = TestList
-  [ testFindProject
-  , testFindTask
-  , testFindMember
-  , testFilterByStatus
-  , testFilterByPriority
-  , testFilterByAssignee
-  , testTransitionTask
-  , testCountByStatus
-  , testTotalPriorityScore
-  , testValidateDependencies
-  , testProgressProject
-  , testProgressProjectEmpty
-  , testIsBlockedNoDeps
-  , testIsBlockedWithDoneDep
-  , testIsBlockedWithPendingDep
-  , testIsBlockedWithMissingDep
-  , testIsBlockedMissingTask
-  , testShowStatusAndPriority
-  , testSeedFind
-  , testSeedProgressProject
-  , testSeedBlocked
-  , testSeedFilters
+  [ testConsultas
+  , testFiltros
+  , testTransicoes
+  , testValidacaoDependencias
+  , testAgregacoes
+  , testProgresso
+  , testBloqueios
+  , testFormatacao
   , testPipelines
-  , testTasksOfMember
-  , testFormatPercentage
-  , testFormatTaskLine
-  , testProjectReport
-  , testTransitionErrors
-  , testDependencyErrors
-  , testNothingOnEmpty
-  , testAllInvalidTransitions
-  , testSeedEmptyProject
-  , testSeedUnassignedTask
-  , testSeedMemberWithoutTasks
-  , testSeedMissingDependency
-  , testSeedMissingIds
+  , testRelatorio
+  , testSeedCasosNormais
+  , testSeedCasosErro
   ]
 
 main :: IO ()

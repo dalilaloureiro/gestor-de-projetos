@@ -11,7 +11,7 @@ cabal test
 ```
 
 Mostrar que o build passa sem warnings e que a suite termina em `PASS`
-(36 testes).
+(12 casos, 91 asserções).
 
 Abrir o `ghci` para as demonstrações:
 
