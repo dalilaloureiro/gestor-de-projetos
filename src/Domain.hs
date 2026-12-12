@@ -19,6 +19,17 @@ module Domain
     findProject
   , findTask
   , findMember
+    -- * Criação de entidades
+  , createProject
+  , createMember
+  , createTask
+    -- * Edição de entidades
+  , assignTask
+  , setTaskStatus
+  , updateProject
+  , updateTask
+    -- * Pesquisa por texto
+  , searchTasks
     -- * Predicados combináveis
   , isStatus
   , isPriority
@@ -49,7 +60,8 @@ module Domain
   , showPriority
   ) where
 
-import Data.List (find)
+import Data.Char (isSpace, toLower)
+import Data.List (find, isInfixOf)
 import Data.Maybe (isNothing)
 import Model
 
@@ -66,6 +78,158 @@ findTask tid = findTaskById tid . projectTasks
 -- | Encontra um membro por ID dentro de um projeto
 findMember :: MemberId -> Project -> Maybe Member
 findMember mid project = find ((== mid) . memberId) (projectMembers project)
+
+-- Criação de entidades --------------------------------------------------------
+
+-- | Um texto é vazio quando só tem espaços.
+isBlank :: String -> Bool
+isBlank = all isSpace
+
+-- | Cria um projeto sem membros nem tarefas, com o próximo ID livre.
+createProject :: String -> String -> [Project] -> Either String [Project]
+createProject name description projects
+  | isBlank name = Left "Nome de projeto vazio"
+  | otherwise =
+      Right
+        ( projects
+            ++ [Project (nextProjectId projects) name description [] []]
+        )
+
+-- | Acrescenta um membro ao projeto, com o próximo MemberId livre.
+createMember :: String -> Project -> Either String Project
+createMember name project
+  | isBlank name = Left "Nome de membro vazio"
+  | otherwise =
+      Right
+        project
+          { projectMembers =
+              projectMembers project ++ [Member (nextMemberId project) name]
+          }
+
+-- | Cria uma tarefa em 'ToDo', validando título, prioridade, membro e dependências.
+createTask
+  :: String
+  -> String
+  -> Priority
+  -> Maybe MemberId
+  -> [TaskId]
+  -> Project
+  -> Either String Project
+createTask title description priority assignee dependencies project
+  | isBlank title = Left "Título de tarefa vazio"
+  | priority < 1 || priority > 4 =
+      Left ("Prioridade inválida: " ++ show priority)
+  | otherwise = do
+      checkedAssignee <- checkAssignee assignee
+      checkedDependencies <- validateDependencies dependencies (projectTasks project)
+      let newTask =
+            Task
+              (nextTaskId project)
+              title
+              description
+              ToDo
+              priority
+              checkedAssignee
+              checkedDependencies
+      Right project { projectTasks = projectTasks project ++ [newTask] }
+  where
+    checkAssignee :: Maybe MemberId -> Either String (Maybe MemberId)
+    checkAssignee Nothing = Right Nothing
+    checkAssignee (Just mid) = case findMember mid project of
+      Nothing -> Left ("Membro inexistente: " ++ show mid)
+      Just _ -> Right (Just mid)
+
+-- Edição de entidades ---------------------------------------------------------
+
+-- | Atribui uma tarefa a um membro existente do projeto.
+assignTask :: TaskId -> MemberId -> Project -> Either String Project
+assignTask tid mid project = updateTask tid assign project
+  where
+    assign :: Task -> Either String Task
+    assign task = case findMember mid project of
+      Nothing -> Left ("Membro inexistente: " ++ show mid)
+      Just _ -> Right task { taskAssignee = Just mid }
+
+-- | Muda o estado de uma tarefa.
+--   A ordem de validação é: tarefa existe (em 'updateTask'), transição é
+--   válida, tarefa não está bloqueada. Assim, um salto de estado devolve erro
+--   de transição e um avanço válido numa tarefa bloqueada devolve erro de bloqueio.
+setTaskStatus :: TaskId -> TaskStatus -> Project -> Either String Project
+setTaskStatus tid target project = updateTask tid changeStatus project
+  where
+    changeStatus :: Task -> Either String Task
+    changeStatus task = do
+      updated <- transitionTask task target
+      case pendingDependencies task (projectTasks project) of
+        [] -> Right updated
+        (blocker : _) ->
+          Left ("Tarefa bloqueada por dependências por concluir: #" ++ show blocker)
+
+-- | Aplica uma transformação a um projeto existente da lista.
+--   É a função de ordem superior usada pelas operações de edição.
+updateProject
+  :: ProjectId
+  -> (Project -> Either String Project)
+  -> [Project]
+  -> Either String [Project]
+updateProject pid change projects = case findProject pid projects of
+  Nothing -> Left ("Projeto inexistente: " ++ show pid)
+  Just project -> do
+    updated <- change project
+    Right (map (replaceProject pid updated) projects)
+
+-- | Aplica uma transformação a uma tarefa existente do projeto.
+updateTask
+  :: TaskId
+  -> (Task -> Either String Task)
+  -> Project
+  -> Either String Project
+updateTask tid change project = case findTask tid project of
+  Nothing -> Left ("Tarefa inexistente: " ++ show tid)
+  Just task -> do
+    updated <- change task
+    Right project { projectTasks = map (replaceTask tid updated) (projectTasks project) }
+
+-- | Substitui o projeto com o ID indicado pela versão atualizada.
+replaceProject :: ProjectId -> Project -> Project -> Project
+replaceProject pid updated current
+  | projectId current == pid = updated
+  | otherwise = current
+
+-- | Substitui a tarefa com o ID indicado pela versão atualizada.
+replaceTask :: TaskId -> Task -> Task -> Task
+replaceTask tid updated current
+  | taskId current == tid = updated
+  | otherwise = current
+
+-- Pesquisa por texto ----------------------------------------------------------
+
+-- | Procura, sem distinguir maiúsculas de minúsculas, no título e na descrição.
+--   Uma pesquisa vazia devolve todas as tarefas.
+searchTasks :: String -> [Task] -> [Task]
+searchTasks query tasks
+  | isBlank query = tasks
+  | otherwise = filter matches tasks
+  where
+    needle = map toLower query
+
+    matches :: Task -> Bool
+    matches task =
+      needle `isInfixOf` map toLower (taskTitle task)
+        || needle `isInfixOf` map toLower (taskDescription task)
+
+-- | Próximo ProjectId livre.
+nextProjectId :: [Project] -> ProjectId
+nextProjectId projects = 1 + maximum (0 : map projectId projects)
+
+-- | Próximo TaskId livre dentro do projeto.
+nextTaskId :: Project -> TaskId
+nextTaskId project = 1 + maximum (0 : map taskId (projectTasks project))
+
+-- | Próximo MemberId livre dentro do projeto.
+nextMemberId :: Project -> MemberId
+nextMemberId project = 1 + maximum (0 : map memberId (projectMembers project))
+
 
 -- Predicados ------------------------------------------------------------------
 

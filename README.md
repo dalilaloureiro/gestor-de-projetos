@@ -17,7 +17,7 @@ O **gestor-de-projetos** é uma aplicação de linha de comandos, escrita em Has
 
 ## 3. Funcionalidades
 
-> **Nota:** esta lista descreve o âmbito completo do projeto. Depois da Fase 2 estão implementados o modelo de domínio, as consultas, os filtros, o progresso, a deteção de bloqueios, as transições de estado, a validação de dependências, as agregações e o relatório de projeto (ver secção 6). A criação e edição de entidades, a pesquisa por texto, o parsing, a persistência e o menu pertencem à Fase 3.
+> **Nota:** esta lista descreve o âmbito do projeto, que está implementado na totalidade. A Fase 2 entregou o modelo de domínio, as consultas, os filtros, o progresso, a deteção de bloqueios, as transições de estado, a validação de dependências, as agregações e o relatório de projeto. A Fase 3 acrescentou a criação e edição de entidades, a pesquisa por texto, o parsing, a persistência e o menu (ver secção 6).
 
 ### 3.1 Gestão de entidades
 - Criar, listar e consultar **projetos**.
@@ -48,7 +48,7 @@ O **gestor-de-projetos** é uma aplicação de linha de comandos, escrita em Has
 
 ## 4. Exemplo de fluxo
 
-Este exemplo descreve a utilização prevista para a Fase 3, sobre os dados de demonstração (`data/Seed.hs`), que têm um projeto com nove tarefas. As regras que aparecem no percurso já estão implementadas no núcleo; falta a interface que as põe a funcionar.
+Este exemplo descreve a utilização da aplicação, sobre os dados de demonstração (`data/Seed.hs`), que têm um projeto com nove tarefas. O percurso pode ser seguido com `cabal run gestor-de-projetos`, como descreve `docs/guiao_fase3.md`.
 
 ```mermaid
 flowchart TD
@@ -125,13 +125,13 @@ O que foi adicionado:
 | Pipelines e composição | `taskTitles`, `taskTitlesByStatus` (`map f . filter p`), `tasksOfMember` | `Domain` |
 | Relatório puro | `projectReport`, `formatPercentage`, `formatTaskLine`, sem IO | `Reports` |
 | Dados de erro e limite | projeto sem tarefas, tarefa sem responsável, membro sem tarefas, dependência inexistente | `data/Seed.hs` |
-| Testes | 12 casos HUnit (91 asserções) com `Just`/`Nothing` e `Right`/`Left` | `test/Spec.hs` |
+| Testes | 12 casos HUnit com `Just`/`Nothing` e `Right`/`Left`, integrados na suite final | `test/Spec.hs` |
 
 Como testar:
 
 ```bash
 cabal build all     # compila sem warnings
-cabal test          # 12 casos (91 asserções), todos a passar
+cabal test          # 19 casos, todos a passar
 cabal repl          # para experimentar as funções puras
 ```
 
@@ -139,15 +139,45 @@ Documentação de apoio: `docs/documentacao_fase2.md` (funções de domínio),
 `docs/dados_teste_fase2.md` (cenários de erro do seed) e
 `docs/guiao_fase2.md` (guião de demonstração).
 
-### Fase 3: aplicação final, apresentação e defesa
-- Aplicação integrada e executável com menu textual.
+### Fase 3: aplicação final, apresentação e defesa (concluída)
+- Aplicação integrada e executável com menu textual (`app/Main.hs`).
 - Leitura/escrita de ficheiros integradas com parsing e validação seguros.
-- Relatório completo.
+- Relatório completo de projeto impresso no terminal.
 - Modularização final (`Model`, `Domain`, `Parsing`, `Persistence`, `Reports`, `Main`).
 - Conjunto de testes das funcionalidades principais.
-- `README.md` final e relatório técnico.
+- `README.md` final e documentação de apoio à apresentação.
 
-## 7. Estrutura do repositório prevista
+O que foi adicionado:
+
+| Área | Implementação | Módulo |
+|---|---|---|
+| Parsing de ficheiro e de entrada | `parseProjects`, `parseTask`, `parseMember`, `parseProject`, `parseProjectId`, `parsePriority`, `parseTaskStatus`, `parseIdList`, `parseOptionalMemberId` | `Parsing` |
+| Serialização | `showProjects`, `showProject`, `showTask`, `showMember` | `Parsing` |
+| Persistência | `stateFileExists`, `loadState`, `loadStateFrom`, `saveState`, `saveStateTo`, `ensureDataDir` | `Persistence` |
+| Criação | `createProject`, `createMember`, `createTask` com geração de IDs e validação | `Domain` |
+| Edição | `assignTask`, `setTaskStatus`; HOF `updateProject`/`updateTask` | `Domain` |
+| Pesquisa | `searchTasks`, sem distinguir maiúsculas de minúsculas | `Domain` |
+| Menu | 11 operações agrupadas por área, guardar ao sair | `Main` |
+| Formatação de listagens | `formatProjectLine`, `formatMemberLine` | `Reports` |
+| Testes | 19 casos HUnit: parsing, persistência, criação, edição, pesquisa, formatação e fluxo integrado | `test/Spec.hs` |
+
+Como executar e testar:
+
+```bash
+cabal build all                    # compila sem warnings
+cabal test                         # 19 casos, todos a passar
+cabal run gestor-de-projetos       # aplicação com menu textual
+```
+
+O estado é guardado em `data/state.txt`. No primeiro arranque, se o ficheiro
+não existir, são usados os dados de demonstração. Um ficheiro inválido impede
+o arranque com uma mensagem clara.
+
+Documentação de apoio: `docs/formato_estado.md` (formato do ficheiro),
+`docs/guiao_fase3.md` (guião de demonstração), `docs/documentacao_fase2.md`
+(funções de domínio) e `docs/dados_teste_fase2.md` (cenários de erro do seed).
+
+## 7. Estrutura do repositório
 
 ```
 gestor-de-projetos/
@@ -156,21 +186,26 @@ gestor-de-projetos/
 ├── cabal.project
 ├── src/
 │   ├── Model.hs        -- tipos de domínio
-│   ├── Domain.hs       -- núcleo funcional puro (Fases 1 e 2)
-│   ├── Parsing.hs      -- stub (Fase 3)
-│   ├── Persistence.hs  -- stub (Fase 3)
-│   └── Reports.hs      -- relatório puro de projeto (Fase 2)
+│   ├── Domain.hs       -- núcleo funcional puro (consultas, criação, edição, filtros, progresso)
+│   ├── Parsing.hs      -- parsing de ficheiros e da entrada do utilizador
+│   ├── Persistence.hs  -- leitura/escrita de data/state.txt
+│   └── Reports.hs      -- relatório e linhas de listagem
 ├── app/
-│   └── Main.hs         -- ponto de entrada mínimo
+│   └── Main.hs         -- menu textual e integração
 ├── test/
 │   └── Spec.hs         -- suite HUnit
 ├── data/
-│   └── Seed.hs         -- dados de demonstração (compilados com os testes)
+│   ├── Seed.hs         -- dados de demonstração
+│   └── state.txt       -- estado de execução (gerado, ignorado pelo Git)
 └── docs/
     ├── modelo.md
     ├── dados_teste.md
     ├── documentacao_fase2.md
+    ├── formato_estado.md
     ├── guiao_fase1.md
+    ├── guiao_fase2.md
+    ├── guiao_fase3.md
     ├── plano_fase1.md
-    └── plano_fase2.md
+    ├── plano_fase2.md
+    └── plano_fase3.md
 ```

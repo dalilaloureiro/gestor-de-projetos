@@ -36,8 +36,9 @@ library
 
 executable gestor-de-projetos
   import:              common-opts
-  hs-source-dirs:      app
+  hs-source-dirs:      app, data
   main-is:             Main.hs
+  other-modules:       Seed
   build-depends:       base >= 4.14 && < 5
                      , gestor-de-projetos
 

@@ -53,6 +53,12 @@ testTaskTodo = Task 1 "Tarefa 1" "Desc" ToDo 2 Nothing []
 testTaskDone :: Task
 testTaskDone = Task 2 "Tarefa 2" "Desc" Done 3 Nothing []
 
+-- | Estado de uma tarefa depois de uma operação, para simplificar testes de sucesso.
+statusOf :: TaskId -> Either String Project -> TaskStatus
+statusOf tid result = case result of
+  Left _ -> ToDo
+  Right project -> maybe ToDo taskStatus (Domain.findTask tid project)
+
 -- Consultas por ID ------------------------------------------------------------
 
 testConsultas :: Test
@@ -391,6 +397,143 @@ testPersistence = TestCase $ do
       assertBool "ficheiro inexistente devolve Left" (isLeft missing)
     _ -> assertFailure "falha inesperada na persistência"
 
+-- Criação de entidades --------------------------------------------------------
+
+testCriacao :: Test
+testCriacao = TestCase $ do
+  assertEqual "createProject gera o próximo ID"
+    (Right [testProject, Project 2 "Novo" "Descrição nova" [] []])
+    (Domain.createProject "Novo" "Descrição nova" [testProject])
+  assertEqual "createProject em lista vazia começa em 1"
+    (Right [Project 1 "Primeiro" "D" [] []])
+    (Domain.createProject "Primeiro" "D" [])
+  assertBool "createProject rejeita nome vazio"
+    (isLeft (Domain.createProject "   " "D" [testProject]))
+
+  assertEqual "createMember gera o próximo ID"
+    (Right (testProject { projectMembers = projectMembers testProject ++ [Member 3 "Carol"] }))
+    (Domain.createMember "Carol" testProject)
+  assertBool "createMember rejeita nome vazio"
+    (isLeft (Domain.createMember "" testProject))
+
+  let baseProject = testProject { projectTasks = [testTaskDone] }
+  case Domain.createTask "Nova" "Desc" 2 Nothing [] baseProject of
+    Left err -> assertFailure ("createTask devia aceitar: " ++ err)
+    Right created -> do
+      let added = filter ((== 3) . taskId) (projectTasks created)
+      assertEqual "createTask gera o próximo ID" 1 (length added)
+      assertEqual "createTask nasce em ToDo" [ToDo] (map taskStatus added)
+  assertBool "createTask rejeita título vazio"
+    (isLeft (Domain.createTask "  " "D" 2 Nothing [] baseProject))
+  assertBool "createTask rejeita prioridade 0"
+    (isLeft (Domain.createTask "T" "D" 0 Nothing [] baseProject))
+  assertBool "createTask rejeita prioridade 5"
+    (isLeft (Domain.createTask "T" "D" 5 Nothing [] baseProject))
+  assertBool "createTask rejeita membro inexistente"
+    (isLeft (Domain.createTask "T" "D" 2 (Just 99) [] baseProject))
+  assertBool "createTask rejeita dependência inexistente"
+    (isLeft (Domain.createTask "T" "D" 2 Nothing [99] baseProject))
+
+-- Edição de entidades ---------------------------------------------------------
+
+testEdicao :: Test
+testEdicao = TestCase $ do
+  let proj = testProject { projectTasks = [testTaskTodo { taskAssignee = Nothing }] }
+
+  case Domain.assignTask 1 2 proj of
+    Left err -> assertFailure ("assignTask devia aceitar: " ++ err)
+    Right updated -> assertEqual "assignTask atualiza o responsável" [Just 2]
+      (map taskAssignee (projectTasks updated))
+  assertBool "assignTask rejeita tarefa inexistente"
+    (isLeft (Domain.assignTask 99 1 proj))
+  assertBool "assignTask rejeita membro inexistente"
+    (isLeft (Domain.assignTask 1 99 proj))
+
+  assertEqual "setTaskStatus numa transição válida" InProgress
+    (statusOf 1 (Domain.setTaskStatus 1 InProgress proj))
+  assertEqual "setTaskStatus distingue transição inválida"
+    (Left "Transição de estado inválida: ToDo -> Done")
+    (fmap (const ()) (Domain.setTaskStatus 1 Done proj))
+  assertBool "setTaskStatus rejeita tarefa inexistente"
+    (isLeft (Domain.setTaskStatus 99 InProgress proj))
+
+  let blocking =
+        testProject
+          { projectTasks =
+              [ Task 1 "Dependência" "D" InProgress 2 Nothing []
+              , Task 2 "Bloqueada" "D" ToDo 2 Nothing [1]
+              ]
+          }
+      unblocked =
+        blocking
+          { projectTasks =
+              [ Task 1 "Dependência" "D" Done 2 Nothing []
+              , Task 2 "Bloqueada" "D" ToDo 2 Nothing [1]
+              ]
+          }
+  assertEqual "setTaskStatus distingue tarefa bloqueada"
+    (Left "Tarefa bloqueada por dependências por concluir: #1")
+    (fmap (const ()) (Domain.setTaskStatus 2 InProgress blocking))
+  assertEqual "setTaskStatus aceita depois de desbloquear" InProgress
+    (statusOf 2 (Domain.setTaskStatus 2 InProgress unblocked))
+
+  assertBool "updateProject com ID inexistente"
+    (isLeft (Domain.updateProject 99 Right [testProject]))
+  assertBool "updateTask com ID inexistente"
+    (isLeft (Domain.updateTask 99 Right proj))
+
+-- Pesquisa por texto ----------------------------------------------------------
+
+testPesquisa :: Test
+testPesquisa = TestCase $ do
+  let tasks =
+        [ Task 1 "Configurar Repositório" "Inicializar Git" ToDo 2 Nothing []
+        , Task 2 "Escrever testes" "Cobrir o Domain" ToDo 2 Nothing []
+        ]
+  assertEqual "pesquisa no título" [1]
+    (map taskId (Domain.searchTasks "repositório" tasks))
+  assertEqual "pesquisa na descrição" [2]
+    (map taskId (Domain.searchTasks "domain" tasks))
+  assertEqual "pesquisa sem distinguir maiúsculas" [2]
+    (map taskId (Domain.searchTasks "TESTES" tasks))
+  assertEqual "pesquisa sem resultados" [] (Domain.searchTasks "inexistente" tasks)
+  assertEqual "pesquisa vazia devolve todas" tasks (Domain.searchTasks "" tasks)
+
+-- Linhas de listagem do menu --------------------------------------------------
+
+testRelatoriosMenu :: Test
+testRelatoriosMenu = TestCase $ do
+  let line = Reports.formatProjectLine testProject
+  assertBool "formatProjectLine contém o ID" ("#1" `isInfixOf` line)
+  assertBool "formatProjectLine contém o nome" ("Projeto Teste" `isInfixOf` line)
+  assertBool "formatProjectLine contém o progresso" ("progresso:" `isInfixOf` line)
+  assertEqual "formatMemberLine" "#1 Alice" (Reports.formatMemberLine testMember1)
+
+-- Integração: fluxo do README -------------------------------------------------
+
+testIntegracao :: Test
+testIntegracao = TestCase $ do
+  let task3 = Task 3 "Implementar Domain.hs" "Funções puras" InProgress 3 (Just 1) []
+      task4 = Task 4 "Escrever testes" "Testes unitários" ToDo 2 (Just 2) [3]
+      proj = testProject { projectTasks = [task3, task4] }
+
+  assertBool "#4 começa bloqueada" (Domain.isBlocked 4 (projectTasks proj))
+  assertEqual "#4 é recusada enquanto bloqueada"
+    (Left "Tarefa bloqueada por dependências por concluir: #3")
+    (fmap (const ()) (Domain.setTaskStatus 4 InProgress proj))
+
+  case Domain.setTaskStatus 3 Review proj of
+    Left err -> assertFailure ("#3 devia aceitar Review: " ++ err)
+    Right afterReview -> case Domain.setTaskStatus 3 Done afterReview of
+      Left err -> assertFailure ("#3 devia aceitar Done: " ++ err)
+      Right afterDone -> do
+        assertEqual "progresso sobe para 50%" 50.0
+          (Domain.progressProject afterDone)
+        assertBool "#4 fica desbloqueada"
+          (not (Domain.isBlocked 4 (projectTasks afterDone)))
+        assertEqual "#4 já aceita InProgress" InProgress
+          (statusOf 4 (Domain.setTaskStatus 4 InProgress afterDone))
+
 -- Suite principal -------------------------------------------------------------
 
 tests :: Test
@@ -409,6 +552,11 @@ tests = TestList
   , testSeedCasosErro
   , testParsing
   , testPersistence
+  , testCriacao
+  , testEdicao
+  , testPesquisa
+  , testRelatoriosMenu
+  , testIntegracao
   ]
 
 main :: IO ()

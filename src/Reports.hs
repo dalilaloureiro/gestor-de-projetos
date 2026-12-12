@@ -13,6 +13,9 @@ linhas e 'unlines'/'concatMap' juntam o resultado.
 module Reports
   ( -- * Relatório de Projeto
     projectReport
+    -- * Linhas de listagem
+  , formatProjectLine
+  , formatMemberLine
     -- * Utilitários de formatação
   , formatPercentage
   , formatTaskLine
@@ -67,6 +70,21 @@ projectBlockedTasks project =
         ++ " (à espera de: "
         ++ intercalate ", " (map showTaskRef (pendingDependencies task (projectTasks project)))
         ++ ")"
+
+-- | Linha resumida de um projeto para listagens do menu.
+formatProjectLine :: Project -> String
+formatProjectLine project =
+  intercalate " | "
+    [ "#" ++ show (projectId project) ++ " " ++ projectName project
+    , "progresso: " ++ formatPercentage (progressProject project)
+    , "tarefas: " ++ show (length (projectTasks project))
+    , "membros: " ++ show (length (projectMembers project))
+    ]
+
+-- | Linha de um membro para listagens do menu.
+formatMemberLine :: Member -> String
+formatMemberLine member =
+  "#" ++ show (memberId member) ++ " " ++ memberName member
 
 -- Utilitários de formatação ---------------------------------------------------
 
