@@ -26,7 +26,8 @@ module Parsing
   , parseMemberId
   , parsePriority
   , parseTaskStatus
-  , parseDate
+  , parseIdList
+  , parseOptionalMemberId
     -- * Serialização (modelo -> texto)
   , showProjects
   , showProject
@@ -35,65 +36,227 @@ module Parsing
   ) where
 
 import Model
+import qualified Domain
+import Data.Char (isSpace, toLower)
+import Data.List (intercalate)
+import Text.Read (readMaybe)
 
 -- Parsing de ficheiros de estado ----------------------------------------------
 
 -- | Parsing da lista completa de projetos a partir de texto
 parseProjects :: String -> Either String [Project]
-parseProjects = undefined  -- TODO: implementar parsing do formato de ficheiro
+parseProjects raw =
+  parseProjectLines (stateLines raw)
 
 -- | Parsing de um projeto
 parseProject :: String -> Either String Project
-parseProject = undefined
+parseProject raw =
+  case parseProjectBlock (stateLines raw) of
+    Left err -> Left err
+    Right (project, []) -> Right project
+    Right (_, _ : _) -> Left "Segundo PROJECT no mesmo bloco"
 
 -- | Parsing de uma tarefa
 parseTask :: String -> Either String Task
-parseTask = undefined
+parseTask raw =
+  case splitOnPipe raw of
+    ["TASK", taskIdRaw, title, description, statusRaw, priorityRaw,
+     assigneeRaw, dependenciesRaw] -> do
+      identifier <- parseTaskId taskIdRaw
+      status <- parseTaskStatus statusRaw
+      priority <- parsePriority priorityRaw
+      assignee <- parseOptionalMemberId assigneeRaw
+      dependencies <- parseIdList dependenciesRaw
+      Right (Task identifier title description status priority assignee dependencies)
+    _ -> Left ("Formato inválido de TASK: " ++ raw)
 
 -- | Parsing de um membro
 parseMember :: String -> Either String Member
-parseMember = undefined
+parseMember raw =
+  case splitOnPipe raw of
+    ["MEMBER", memberIdRaw, name] -> do
+      identifier <- parseMemberId memberIdRaw
+      Right (Member identifier name)
+    _ -> Left ("Formato inválido de MEMBER: " ++ raw)
 
 -- Parsing de entrada do utilizador --------------------------------------------
 
 -- | Parsing de ProjectId a partir de String (valida > 0)
 parseProjectId :: String -> Either String ProjectId
-parseProjectId = undefined
+parseProjectId = parsePositiveId "ID de projeto"
 
 -- | Parsing de TaskId a partir de String (valida > 0)
 parseTaskId :: String -> Either String TaskId
-parseTaskId = undefined
+parseTaskId = parsePositiveId "ID de tarefa"
 
 -- | Parsing de MemberId a partir de String (valida > 0)
 parseMemberId :: String -> Either String MemberId
-parseMemberId = undefined
+parseMemberId = parsePositiveId "ID de membro"
 
 -- | Parsing de prioridade a partir de String: aceita "1" a "4" e valida o intervalo.
 parsePriority :: String -> Either String Priority
-parsePriority = undefined
+parsePriority raw =
+  case readMaybe (trim raw) of
+    Just priority
+      | priority >= 1 && priority <= 4 -> Right priority
+    _ -> Left ("Prioridade inválida: " ++ raw)
 
 -- | Parsing de TaskStatus a partir de String (case-insensitive)
 parseTaskStatus :: String -> Either String TaskStatus
-parseTaskStatus = undefined
+parseTaskStatus raw =
+  case map toLower (trim raw) of
+    "todo" -> Right ToDo
+    "inprogress" -> Right InProgress
+    "review" -> Right Review
+    "done" -> Right Done
+    _ -> Left ("Estado de tarefa inválido: " ++ raw)
 
--- | Parsing de data no formato YYYY-MM-DD
-parseDate :: String -> Either String String
-parseDate = undefined
+-- | Parsing de uma lista de IDs de tarefas separados por vírgulas.
+parseIdList :: String -> Either String [TaskId]
+parseIdList raw
+  | all isSpace raw = Right []
+  | otherwise = mapM parseTaskId (splitOnComma raw)
+
+-- | Parsing de um responsável opcional.
+parseOptionalMemberId :: String -> Either String (Maybe MemberId)
+parseOptionalMemberId raw
+  | all isSpace raw = Right Nothing
+  | otherwise = Just <$> parseMemberId raw
+
+parsePositiveId :: String -> String -> Either String Int
+parsePositiveId label raw =
+  case readMaybe (trim raw) of
+    Just identifier
+      | identifier > 0 -> Right identifier
+    _ -> Left (label ++ " inválido: " ++ raw)
+
+trim :: String -> String
+trim = dropWhile isSpace . reverse . dropWhile isSpace . reverse
+
+splitOnComma :: String -> [String]
+splitOnComma input =
+  let (part, rest) = break (== ',') input
+   in part : case rest of
+        [] -> []
+        _ : remaining -> splitOnComma remaining
+
+splitOnPipe :: String -> [String]
+splitOnPipe input =
+  let (part, rest) = break (== '|') input
+   in part : case rest of
+        [] -> []
+        _ : remaining -> splitOnPipe remaining
+
+parseProjectLines :: [String] -> Either String [Project]
+parseProjectLines [] = Right []
+parseProjectLines rawLines = do
+  (project, remaining) <- parseProjectBlock rawLines
+  projects <- parseProjectLines remaining
+  Right (project : projects)
+
+parseProjectBlock :: [String] -> Either String (Project, [String])
+parseProjectBlock [] = Left "Projeto vazio"
+parseProjectBlock (line : rest)
+  | recordPrefix line == "PROJECT" = do
+      project <- parseProjectHeader line
+      let (records, remaining) = break isProjectLine rest
+      updatedProject <- parseProjectRecords project records
+      Right (updatedProject, remaining)
+  | otherwise = Left ("Esperado PROJECT antes de: " ++ line)
+
+parseProjectHeader :: String -> Either String Project
+parseProjectHeader line =
+  case splitOnPipe line of
+    ["PROJECT", projectIdRaw, nameRaw, descriptionRaw] -> do
+      identifier <- parseProjectId projectIdRaw
+      Right (Project identifier nameRaw descriptionRaw [] [])
+    _ -> Left ("Formato inválido de PROJECT: " ++ line)
+
+parseProjectRecords :: Project -> [String] -> Either String Project
+parseProjectRecords project [] = Right project
+parseProjectRecords project (line : rest) = do
+  updatedProject <- addProjectRecord project line
+  parseProjectRecords updatedProject rest
+
+addProjectRecord :: Project -> String -> Either String Project
+addProjectRecord project line =
+  case recordPrefix line of
+    "MEMBER" -> do
+      member <- parseMember line
+      if memberId member `elem` map memberId (projectMembers project)
+        then Left ("ID de membro duplicado: " ++ show (memberId member))
+        else Right project
+          { projectMembers = projectMembers project ++ [member]
+          }
+    "TASK" -> do
+      task <- parseTask line
+      if taskId task `elem` map taskId (projectTasks project)
+        then Left ("ID de tarefa duplicado: " ++ show (taskId task))
+        else Right project
+          { projectTasks = projectTasks project ++ [task]
+          }
+    "PROJECT" ->
+      Left ("Segundo PROJECT no mesmo bloco: " ++ line)
+    _ ->
+      Left ("Prefixo desconhecido: " ++ line)
+
+recordPrefix :: String -> String
+recordPrefix = takeWhile (/= '|')
+
+isProjectLine :: String -> Bool
+isProjectLine line = recordPrefix line == "PROJECT"
+
+stateLines :: String -> [String]
+stateLines raw =
+  filter (not . all isSpace) (map stripTrailingCR (lines raw))
+
+stripTrailingCR :: String -> String
+stripTrailingCR line =
+  case reverse line of
+    '\r' : rest -> reverse rest
+    _ -> line
 
 -- Serialização (modelo -> texto) ----------------------------------------------
 
 -- | Serializa a lista completa de projetos para texto
 showProjects :: [Project] -> String
-showProjects = undefined
+showProjects = intercalate "\n\n" . map showProject
 
 -- | Serializa um projeto
 showProject :: Project -> String
-showProject = undefined
+showProject project =
+  unlines
+    ( projectHeader project
+        : map showMember (projectMembers project)
+        ++ map showTask (projectTasks project)
+    )
 
 -- | Serializa uma tarefa
 showTask :: Task -> String
-showTask = undefined
+showTask task =
+  intercalate
+    "|"
+    [ "TASK"
+    , show (taskId task)
+    , taskTitle task
+    , taskDescription task
+    , Domain.showStatus (taskStatus task)
+    , show (taskPriority task)
+    , maybe "" show (taskAssignee task)
+    , intercalate "," (map show (taskDependsOn task))
+    ]
 
 -- | Serializa um membro
 showMember :: Member -> String
-showMember = undefined
+showMember member =
+  intercalate "|" ["MEMBER", show (memberId member), memberName member]
+
+projectHeader :: Project -> String
+projectHeader project =
+  intercalate
+    "|"
+    [ "PROJECT"
+    , show (projectId project)
+    , projectName project
+    , projectDesc project
+    ]

@@ -18,12 +18,17 @@ module Main (main) where
 
 import Data.Either (isLeft)
 import Data.List (isInfixOf)
+import Control.Exception (finally)
 import Test.HUnit
 import Model
 import qualified Domain
+import qualified Parsing
+import qualified Persistence
 import qualified Reports
 import Seed
+import System.Directory (getTemporaryDirectory, removeFile)
 import System.Exit (exitFailure)
+import System.IO (hClose, openTempFile)
 
 -- Fixtures --------------------------------------------------------------------
 -- Dados pequenos criados aqui dentro. Usam-se nos testes do 'Domain' e do
@@ -341,6 +346,51 @@ testSeedCasosErro = TestCase $ do
   assertEqual "seed: findTask 99" Nothing (Domain.findTask 99 projetoIncompleto)
   assertEqual "seed: findMember 99" Nothing (Domain.findMember 99 projetoIncompleto)
 
+-- Parsing ---------------------------------------------------------------------
+
+testParsing :: Test
+testParsing = TestCase $ do
+  let task = Task 4 "Escrever testes" "Testes unitários"
+        ToDo 2 (Just 2) [3]
+  assertEqual "parseTask válido"
+    (Right task)
+    (Parsing.parseTask
+      "TASK|4|Escrever testes|Testes unitários|ToDo|2|2|3")
+  assertEqual "parseIdList com espaços"
+    (Right [3, 6]) (Parsing.parseIdList "3, 6")
+  assertEqual "parseIdList campo vazio"
+    (Left "ID de tarefa inválido: ")
+    (Parsing.parseIdList "3,,6")
+  assertEqual "parseOptionalMemberId vazio"
+    (Right Nothing) (Parsing.parseOptionalMemberId "   ")
+  assertEqual "parseProjects ficheiro vazio"
+    (Right []) (Parsing.parseProjects "")
+
+  let project = testProject { projectTasks = [testTaskTodo] }
+  assertEqual "round trip de serialização"
+    (Right [project])
+    (Parsing.parseProjects (Parsing.showProjects [project]))
+
+-- Persistência ----------------------------------------------------------------
+
+testPersistence :: Test
+testPersistence = TestCase $ do
+  tempDir <- getTemporaryDirectory
+  (tempPath, handle) <- openTempFile tempDir "gestor-state-a7.txt"
+  hClose handle
+
+  result <- (do
+    saveResult <- Persistence.saveStateTo tempPath [testProject]
+    loaded <- Persistence.loadStateFrom tempPath
+    missing <- Persistence.loadStateFrom (tempPath ++ "-inexistente")
+    return (saveResult, loaded, missing)) `finally` removeFile tempPath
+
+  case result of
+    (Right (), Right projects, missing) -> do
+      assertEqual "save/load preserva o estado" [testProject] projects
+      assertBool "ficheiro inexistente devolve Left" (isLeft missing)
+    _ -> assertFailure "falha inesperada na persistência"
+
 -- Suite principal -------------------------------------------------------------
 
 tests :: Test
@@ -357,6 +407,8 @@ tests = TestList
   , testRelatorio
   , testSeedCasosNormais
   , testSeedCasosErro
+  , testParsing
+  , testPersistence
   ]
 
 main :: IO ()
