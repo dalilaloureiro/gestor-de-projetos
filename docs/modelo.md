@@ -61,12 +61,13 @@ type MemberId  = Int
 
 ```haskell
 data TaskStatus = ToDo | InProgress | Review | Done
-  deriving (Eq, Show, Read, Enum, Bounded)
+  deriving (Eq, Show)
 ```
 
 **Justificativa:**
 - **Sum type** modela máquina de estados finita com 4 estados bem definidos
-- **Enum/Bounded** permitem iteração e validação de limites
+- **Sem `Enum`/`Bounded`**: os estados são enumerados explicitamente quando
+  necessário, evitando typeclasses que não são usadas no domínio
 - **Sem `Ord`**: a ordem declarada não é uma ordem semântica relevante para o domínio
 - As transições permitidas entre estados são uma regra de domínio a implementar na Fase 2
 
@@ -87,7 +88,7 @@ por isso subir um nível corresponde a somar 1 (com saturação em 4).
 data Member = Member
   { memberId   :: MemberId
   , memberName :: String
-  } deriving (Eq, Show, Read)
+  } deriving (Eq, Show)
 ```
 
 **Justificativa:**
@@ -105,7 +106,7 @@ data Task = Task
   , taskPriority    :: Priority
   , taskAssignee    :: Maybe MemberId
   , taskDependsOn   :: [TaskId]
-  } deriving (Eq, Show, Read)
+  } deriving (Eq, Show)
 ```
 
 **Justificativa:**
@@ -122,7 +123,7 @@ data Project = Project
   , projectDesc   :: String
   , projectMembers :: [Member]
   , projectTasks  :: [Task]
-  } deriving (Eq, Show, Read)
+  } deriving (Eq, Show)
 ```
 
 **Justificativa:**
@@ -156,11 +157,9 @@ O conjunto de projetos da aplicação é representado diretamente como `[Project
 - Fase 1: simplicidade, foco em ADTs de domínio
 - Fase 2/3: pode introduzir `newtype ProjectId = ProjectId Int` com `SmartConstructor` para type safety
 
-### 5.3 Derivações padrão (`Eq`, `Show`, `Read`)
+### 5.3 Derivações padrão (`Eq`, `Show`)
 - `Eq`: necessário para testes e comparações em filtros
 - `Show`: debugging, logs, relatórios textuais
-- `Read`: parsing simples em `Parsing` (formato Haskell nativo)
-- `Enum`/`Bounded`: apenas no sum type finito (`TaskStatus`)
 
 ### 5.4 Construtores de Record na Fase 1
 - As entidades são construídas diretamente com os construtores de record (`Project`, `Task`, `Member`)
@@ -178,12 +177,12 @@ O conjunto de projetos da aplicação é representado diretamente como `[Project
 
 ## 6. Resumo das Typeclasses Derivadas
 
-| Tipo | Eq | Show | Read | Enum | Bounded |
-|------|:--:|:----:|:----:|:----:|:-------:|
-| TaskStatus | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Member | ✓ | ✓ | ✓ |   |   |
-| Task | ✓ | ✓ | ✓ |   |   |
-| Project | ✓ | ✓ | ✓ |   |   |
+| Tipo | Eq | Show |
+|------|:--:|:----:|
+| TaskStatus | ✓ | ✓ |
+| Member | ✓ | ✓ |
+| Task | ✓ | ✓ |
+| Project | ✓ | ✓ |
 
 ---
 

@@ -8,7 +8,7 @@ Responsável por:
 
 O relatório usa funções de 'Domain' (progressProject, isBlocked, etc.)
 e composição funcional: 'filter' seleciona tarefas, 'map' transforma-as em
-linhas e 'unlines'/'concatMap' juntam o resultado.
+linhas e 'unlines'/'concat' juntam o resultado.
 -}
 module Reports
   ( -- * Relatório de Projeto
@@ -32,22 +32,21 @@ import Text.Printf (printf)
 --   e tarefas bloqueadas.
 projectReport :: Project -> String
 projectReport project =
-  concat
-    [ unlines
-        [ "== " ++ projectName project ++ " =="
-        , "Progresso: " ++ formatPercentage (progressProject project)
-        , ""
-        , "Tarefas por estado:"
-        ]
-    , projectTasksByStatus project
-    , unlines ["", "Tarefas bloqueadas:"]
-    , projectBlockedTasks project
+  unlines
+    [ "== " ++ projectName project ++ " =="
+    , "Progresso: " ++ formatPercentage (progressProject project)
+    , ""
+    , "Tarefas por estado:"
     ]
+    ++ projectTasksByStatus project
+    ++ unlines ["", "Tarefas bloqueadas:"]
+    ++ projectBlockedTasks project
 
 -- | Lista tarefas agrupadas por estado.
---   'concatMap' gera uma secção por cada estado do tipo 'TaskStatus' e junta-as.
+--   'map' gera uma secção por cada estado e 'concat' junta-as.
 projectTasksByStatus :: Project -> String
-projectTasksByStatus project = concatMap section [minBound .. maxBound]
+projectTasksByStatus project =
+  concat (map section [ToDo, InProgress, Review, Done])
   where
     section :: TaskStatus -> String
     section status =
@@ -56,13 +55,13 @@ projectTasksByStatus project = concatMap section [minBound .. maxBound]
       in unlines (title : indentList (map formatTaskLine tasks))
 
 -- | Lista as tarefas bloqueadas do projeto e as dependências que as bloqueiam.
---   Pipeline: 'filter' escolhe as bloqueadas e 'map' formata cada uma.
+--   'filter' escolhe as bloqueadas e 'map' formata cada uma.
 projectBlockedTasks :: Project -> String
 projectBlockedTasks project =
-  unlines . indentList . map blockedLine . filter blocked $ projectTasks project
+  unlines (indentList (map blockedLine (filter blocked (projectTasks project))))
   where
     blocked :: Task -> Bool
-    blocked = (`isBlocked` projectTasks project) . taskId
+    blocked task = isBlocked (taskId task) (projectTasks project)
 
     blockedLine :: Task -> String
     blockedLine task =
@@ -93,19 +92,20 @@ formatPercentage :: Double -> String
 formatPercentage = printf "%.1f%%"
 
 -- | Formata uma linha de tarefa para listagens.
---   'intercalate' junta os campos com um separador; 'maybe' (HOF) aplica
---   'showMemberRef' só quando existe responsável.
+--   'intercalate' junta os campos com um separador; o responsável é tratado
+--   com pattern matching sobre 'Maybe'.
 formatTaskLine :: Task -> String
 formatTaskLine task =
   intercalate " | "
     [ showTaskRef (taskId task) ++ " " ++ taskTitle task
     , showStatus (taskStatus task)
     , "prioridade: " ++ showPriority (taskPriority task)
-    , "responsável: " ++ maybe "sem responsável" showMemberRef (taskAssignee task)
+    , "responsável: " ++ assigneeText (taskAssignee task)
     ]
   where
-    showMemberRef :: MemberId -> String
-    showMemberRef mid = "membro #" ++ show mid
+    assigneeText :: Maybe MemberId -> String
+    assigneeText Nothing = "sem responsável"
+    assigneeText (Just mid) = "membro #" ++ show mid
 
 -- | Referência curta a uma tarefa, por exemplo @#4@.
 showTaskRef :: TaskId -> String

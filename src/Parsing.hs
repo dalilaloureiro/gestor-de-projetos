@@ -33,6 +33,8 @@ module Parsing
   , showProject
   , showTask
   , showMember
+    -- * Utilitários
+  , trim
   ) where
 
 import Model
@@ -115,13 +117,23 @@ parseTaskStatus raw =
 parseIdList :: String -> Either String [TaskId]
 parseIdList raw
   | all isSpace raw = Right []
-  | otherwise = mapM parseTaskId (splitOnComma raw)
+  | otherwise = parseIds (splitOnComma raw)
+  where
+    parseIds :: [String] -> Either String [TaskId]
+    parseIds [] = Right []
+    parseIds (rawId : rest) = do
+      identifier <- parseTaskId rawId
+      identifiers <- parseIds rest
+      Right (identifier : identifiers)
 
 -- | Parsing de um responsável opcional.
 parseOptionalMemberId :: String -> Either String (Maybe MemberId)
 parseOptionalMemberId raw
   | all isSpace raw = Right Nothing
-  | otherwise = Just <$> parseMemberId raw
+  | otherwise =
+      case parseMemberId raw of
+        Left err -> Left err
+        Right mid -> Right (Just mid)
 
 parsePositiveId :: String -> String -> Either String Int
 parsePositiveId label raw =
@@ -133,19 +145,18 @@ parsePositiveId label raw =
 trim :: String -> String
 trim = dropWhile isSpace . reverse . dropWhile isSpace . reverse
 
-splitOnComma :: String -> [String]
-splitOnComma input =
-  let (part, rest) = break (== ',') input
+splitOn :: Char -> String -> [String]
+splitOn separator input =
+  let (part, rest) = break (== separator) input
    in part : case rest of
         [] -> []
-        _ : remaining -> splitOnComma remaining
+        _ : remaining -> splitOn separator remaining
+
+splitOnComma :: String -> [String]
+splitOnComma = splitOn ','
 
 splitOnPipe :: String -> [String]
-splitOnPipe input =
-  let (part, rest) = break (== '|') input
-   in part : case rest of
-        [] -> []
-        _ : remaining -> splitOnPipe remaining
+splitOnPipe = splitOn '|'
 
 parseProjectLines :: [String] -> Either String [Project]
 parseProjectLines [] = Right []

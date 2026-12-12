@@ -46,7 +46,7 @@ data TaskStatus
   | InProgress
   | Review
   | Done
-  deriving (Eq, Show, Enum, Bounded)
+  deriving (Eq, Show)
 
 -- | Prioridade de uma tarefa, numa escala de 1 a 4:
 --   1 = Low, 2 = Medium, 3 = High, 4 = Critical.

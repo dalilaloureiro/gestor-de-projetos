@@ -83,10 +83,10 @@ A regra de transição recusa saltos (`ToDo` → `Done`) e recuos (`Review` → 
 |---|---|
 | **ADTs e records** | `TaskStatus`, `Member`, `Task`, `Project`. |
 | **Pattern matching** | Transições de estado, formatação de relatórios, parsing. |
-| **Recursão** | Percorrer listas de projetos/tarefas, deteção de dependências (possivelmente recursiva), cálculo de progresso. |
+| **Recursão** | Cálculo de progresso com recursão justificada; percurso de tarefas e dependências com funções de ordem superior. |
 | **Funções de ordem superior** | Fase 2: predicados combináveis (`isStatus`, `isPriority`, `isAssignee`) passados a `filter`, com currying em `filterByStatus`/`filterByPriority`/`filterByAssignee`. |
-| **`map` / `filter` / `fold`** | Fase 1: `filter` em `filterByStatus`/`filterByPriority`/`filterByAssignee`. Fase 2: pipelines e `fold`. |
-| **Composição** | Fase 2: pipelines de filtragem e formatação. |
+| **`map` / `filter` / `fold`** | `filter` em `filterByStatus`/`filterByPriority`/`filterByAssignee`; `foldr` em `countByStatus`; `map`/`concat` nos relatórios e listagens. |
+| **Composição** | Predicados passados a `filter` e composição em filtros, pesquisa e formatação. |
 | **`Maybe`** | Pesquisa de tarefas/projetos/membros por ID; tarefa sem responsável. |
 | **`Either`** | Fase 2: `transitionTask` e `validateDependencies`; Fase 3: parsing de ficheiros. |
 | **IO separado do núcleo** | Módulo `Domain` puro; módulo `Main`/`IO` apenas para interação e persistência. |
@@ -99,9 +99,9 @@ A regra de transição recusa saltos (`ToDo` → `Done`) e recuos (`Review` → 
 - Definir `Model.hs` com ADTs e records principais.
 - Estrutura inicial do repositório e módulos (`Parsing`, `Persistence`, `Reports` como stubs com assinaturas).
 - Funções puras essenciais: consultas por ID, filtros, cálculo de progresso e deteção de bloqueios.
-- Recursão justificada: `progressProject`, `isBlocked`.
+- Recursão justificada: `progressProject`.
 - Dados de teste pequenos (`data/Seed.hs`) e suite HUnit (`test/Spec.hs`).
-- `README.md`, `docs/modelo.md`, `docs/dados_teste.md`, `docs/guiao_fase1.md` e histórico Git.
+- `README.md`, `docs/modelo.md` e histórico Git.
 
 ### Fase 2 — Lógica Funcional e Transformação de Dados (concluída)
 
@@ -120,9 +120,8 @@ O que foi adicionado:
 |---|---|---|
 | Transições de estado | `validTransitions`, `canTransition`, `transitionTask :: Task -> TaskStatus -> Either String Task` | `Domain` |
 | Validação de dependências | `validateDependencies :: [TaskId] -> [Task] -> Either String [TaskId]`, ao lado do `isBlocked` da Fase 1 | `Domain` |
-| Agregações com `foldr` | `countByStatus`, `totalPriorityScore` | `Domain` |
+| Agregações com `foldr` | `countByStatus` | `Domain` |
 | Predicados e filtros | `isStatus`, `isPriority`, `isAssignee`; `filterByStatus`/`filterByPriority`/`filterByAssignee` como composições | `Domain` |
-| Pipelines e composição | `taskTitles`, `taskTitlesByStatus` (`map f . filter p`), `tasksOfMember` | `Domain` |
 | Relatório puro | `projectReport`, `formatPercentage`, `formatTaskLine`, sem IO | `Reports` |
 | Dados de erro e limite | projeto sem tarefas, tarefa sem responsável, membro sem tarefas, dependência inexistente | `data/Seed.hs` |
 | Testes | 12 casos HUnit com `Just`/`Nothing` e `Right`/`Left`, integrados na suite final | `test/Spec.hs` |
@@ -131,13 +130,9 @@ Como testar:
 
 ```bash
 cabal build all     # compila sem warnings
-cabal test          # 19 casos, todos a passar
+cabal test          # 18 casos, todos a passar
 cabal repl          # para experimentar as funções puras
 ```
-
-Documentação de apoio: `docs/documentacao_fase2.md` (funções de domínio),
-`docs/dados_teste_fase2.md` (cenários de erro do seed) e
-`docs/guiao_fase2.md` (guião de demonstração).
 
 ### Fase 3: aplicação final, apresentação e defesa (concluída)
 - Aplicação integrada e executável com menu textual (`app/Main.hs`).
@@ -157,15 +152,15 @@ O que foi adicionado:
 | Criação | `createProject`, `createMember`, `createTask` com geração de IDs e validação | `Domain` |
 | Edição | `assignTask`, `setTaskStatus`; HOF `updateProject`/`updateTask` | `Domain` |
 | Pesquisa | `searchTasks`, sem distinguir maiúsculas de minúsculas | `Domain` |
-| Menu | 11 operações agrupadas por área, guardar ao sair | `Main` |
+| Menu | 9 operações agrupadas por área (a opção 1 lista e permite consultar), guardar ao sair | `Main` |
 | Formatação de listagens | `formatProjectLine`, `formatMemberLine` | `Reports` |
-| Testes | 19 casos HUnit: parsing, persistência, criação, edição, pesquisa, formatação e fluxo integrado | `test/Spec.hs` |
+| Testes | 18 casos HUnit: parsing, persistência, criação, edição, pesquisa, formatação e fluxo integrado | `test/Spec.hs` |
 
 Como executar e testar:
 
 ```bash
 cabal build all                    # compila sem warnings
-cabal test                         # 19 casos, todos a passar
+cabal test                         # 18 casos, todos a passar
 cabal run gestor-de-projetos       # aplicação com menu textual
 ```
 
@@ -174,8 +169,8 @@ não existir, são usados os dados de demonstração. Um ficheiro inválido impe
 o arranque com uma mensagem clara.
 
 Documentação de apoio: `docs/formato_estado.md` (formato do ficheiro),
-`docs/guiao_fase3.md` (guião de demonstração), `docs/documentacao_fase2.md`
-(funções de domínio) e `docs/dados_teste_fase2.md` (cenários de erro do seed).
+`docs/guiao_fase3.md` (guião de demonstração) e `docs/relatorio.md`
+(relatório técnico final).
 
 ## 7. Estrutura do repositório
 
@@ -199,13 +194,8 @@ gestor-de-projetos/
 │   └── state.txt       -- estado de execução (gerado, ignorado pelo Git)
 └── docs/
     ├── modelo.md
-    ├── dados_teste.md
-    ├── documentacao_fase2.md
     ├── formato_estado.md
-    ├── guiao_fase1.md
-    ├── guiao_fase2.md
     ├── guiao_fase3.md
-    ├── plano_fase1.md
-    ├── plano_fase2.md
-    └── plano_fase3.md
+    ├── plano_fase3.md
+    └── relatorio.md
 ```

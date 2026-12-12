@@ -24,7 +24,6 @@ module Persistence
 
 import Model
 import qualified Parsing
-import Control.Exception (evaluate)
 import System.Directory (createDirectoryIfMissing, doesFileExist)
 import System.IO.Error (tryIOError)
 
@@ -45,10 +44,10 @@ loadStateFrom :: FilePath -> IO (Either String [Project])
 loadStateFrom path = do
   exists <- doesFileExist path
   if not exists
-    then return (Left ("Ficheiro inexistente: " ++ path))
+    then pure (Left ("Ficheiro inexistente: " ++ path))
     else do
-      readResult <- tryIOError (readFile path >>= forceRead)
-      return (case readResult of
+      readResult <- tryIOError (readFile path)
+      pure (case readResult of
         Left err -> Left ("Erro ao ler " ++ path ++ ": " ++ show err)
         Right raw -> parseState path raw)
   where
@@ -56,11 +55,6 @@ loadStateFrom path = do
       case Parsing.parseProjects raw of
         Left err -> Left ("Erro de parsing em " ++ file ++ ": " ++ err)
         Right projects -> Right projects
-
-forceRead :: String -> IO String
-forceRead raw = do
-  _ <- evaluate (length raw)
-  return raw
 
 -- | Guarda o estado da aplicação no ficheiro padrão
 saveState :: [Project] -> IO (Either String ())
@@ -72,7 +66,7 @@ saveState projects = do
 saveStateTo :: FilePath -> [Project] -> IO (Either String ())
 saveStateTo path projects = do
   writeResult <- tryIOError (writeFile path (Parsing.showProjects projects))
-  return (case writeResult of
+  pure (case writeResult of
     Left err -> Left ("Erro ao escrever " ++ path ++ ": " ++ show err)
     Right () -> Right ())
 

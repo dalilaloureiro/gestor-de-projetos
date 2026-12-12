@@ -8,7 +8,7 @@ Funções puras que implementam as regras de domínio da Fase 1:
 - Listagens de entidades
 - Filtros por estado, prioridade e responsável
 - Cálculos de progresso (recursão justificada)
-- Deteção de bloqueios por dependências (recursão justificada)
+- Deteção de bloqueios por dependências
 - Formatação textual de estados e prioridades
 
 Todas as funções são puras (sem IO) e usam Maybe para
@@ -38,10 +38,6 @@ module Domain
   , filterByStatus
   , filterByPriority
   , filterByAssignee
-    -- * Pipelines de transformação
-  , taskTitles
-  , taskTitlesByStatus
-  , tasksOfMember
     -- * Transições de estado
   , validTransitions
   , canTransition
@@ -49,10 +45,9 @@ module Domain
   , validateDependencies
     -- * Agregações
   , countByStatus
-  , totalPriorityScore
     -- * Recursão justificada #1: progresso de projeto
   , progressProject
-    -- * Recursão justificada #3: verificação de bloqueios
+    -- * Verificação de bloqueios
   , isBlocked
   , pendingDependencies
     -- * Formatação pura
@@ -61,23 +56,30 @@ module Domain
   ) where
 
 import Data.Char (isSpace, toLower)
-import Data.List (find, isInfixOf)
-import Data.Maybe (isNothing)
+import Data.List (isInfixOf)
 import Model
 
 -- Consultas básicas -----------------------------------------------------------
 
 -- | Encontra um projeto por ID
 findProject :: ProjectId -> [Project] -> Maybe Project
-findProject pid = find ((== pid) . projectId)
+findProject _ [] = Nothing
+findProject pid (project : rest)
+  | projectId project == pid = Just project
+  | otherwise = findProject pid rest
 
 -- | Encontra uma tarefa por ID dentro de um projeto
 findTask :: TaskId -> Project -> Maybe Task
-findTask tid = findTaskById tid . projectTasks
+findTask tid project = findTaskById tid (projectTasks project)
 
 -- | Encontra um membro por ID dentro de um projeto
 findMember :: MemberId -> Project -> Maybe Member
-findMember mid project = find ((== mid) . memberId) (projectMembers project)
+findMember mid project = findMemberIn (projectMembers project)
+  where
+    findMemberIn [] = Nothing
+    findMemberIn (member : rest)
+      | memberId member == mid = Just member
+      | otherwise = findMemberIn rest
 
 -- Criação de entidades --------------------------------------------------------
 
@@ -220,34 +222,38 @@ searchTasks query tasks
 
 -- | Próximo ProjectId livre.
 nextProjectId :: [Project] -> ProjectId
-nextProjectId projects = 1 + maximum (0 : map projectId projects)
+nextProjectId [] = 1
+nextProjectId (project : rest) = max (projectId project + 1) (nextProjectId rest)
 
 -- | Próximo TaskId livre dentro do projeto.
 nextTaskId :: Project -> TaskId
-nextTaskId project = 1 + maximum (0 : map taskId (projectTasks project))
+nextTaskId project = nextTaskIdIn (projectTasks project)
+  where
+    nextTaskIdIn [] = 1
+    nextTaskIdIn (task : rest) = max (taskId task + 1) (nextTaskIdIn rest)
 
 -- | Próximo MemberId livre dentro do projeto.
 nextMemberId :: Project -> MemberId
-nextMemberId project = 1 + maximum (0 : map memberId (projectMembers project))
+nextMemberId project = nextMemberIdIn (projectMembers project)
+  where
+    nextMemberIdIn [] = 1
+    nextMemberIdIn (member : rest) = max (memberId member + 1) (nextMemberIdIn rest)
 
 
 -- Predicados ------------------------------------------------------------------
 
 -- | A tarefa está no estado indicado?
---   Composição: extrai o campo e compara-o.
 isStatus :: TaskStatus -> Task -> Bool
-isStatus status = (== status) . taskStatus
+isStatus status task = taskStatus task == status
 
 -- | A tarefa tem a prioridade indicada?
---   Composição: o mesmo padrão de 'isStatus', para poder ser passado a um filtro.
 isPriority :: Priority -> Task -> Bool
-isPriority priority = (== priority) . taskPriority
+isPriority priority task = taskPriority task == priority
 
 -- | A tarefa está atribuída ao membro indicado?
---   Composição: compara com @Just mid@, por isso uma tarefa sem responsável
---   nunca é aceite.
+--   Uma tarefa sem responsável nunca é aceite.
 isAssignee :: MemberId -> Task -> Bool
-isAssignee mid = (== Just mid) . taskAssignee
+isAssignee mid task = taskAssignee task == Just mid
 
 -- Filtros ---------------------------------------------------------------------
 
@@ -262,23 +268,6 @@ filterByPriority priority = filter (isPriority priority)
 -- | Filtra tarefas por responsável.
 filterByAssignee :: MemberId -> [Task] -> [Task]
 filterByAssignee mid = filter (isAssignee mid)
-
--- Pipelines de transformação --------------------------------------------------
-
--- | Títulos das tarefas. 'map' porque a lista mantém o tamanho e a ordem.
-taskTitles :: [Task] -> [String]
-taskTitles = map taskTitle
-
--- | Títulos das tarefas num dado estado: pipeline @map f . filter p@.
---   'filter' seleciona as tarefas e só depois 'map' extrai os títulos, porque o
---   estado deixa de estar disponível após a transformação.
-taskTitlesByStatus :: TaskStatus -> [Task] -> [String]
-taskTitlesByStatus status = map taskTitle . filter (isStatus status)
-
--- | Tarefas de um membro no projeto.
---   Filtra as tarefas do projeto pelo responsável.
-tasksOfMember :: MemberId -> Project -> [Task]
-tasksOfMember mid = filter (isAssignee mid) . projectTasks
 
 -- | Pares de estados cuja transição é permitida.
 validTransitions :: [(TaskStatus, TaskStatus)]
@@ -307,15 +296,19 @@ transitionTask task target
 
 -- | Confirma que todos os IDs de dependência existem na lista de tarefas.
 validateDependencies :: [TaskId] -> [Task] -> Either String [TaskId]
-validateDependencies depIds allTasks = check (missingDependencies depIds allTasks)
-  where
-    check [] = Right depIds
-    check (badId : _) = Left ("ID de dependência inexistente: " ++ show badId)
+validateDependencies depIds allTasks =
+  case missingDependencies depIds allTasks of
+    [] -> Right depIds
+    (badId : _) -> Left ("ID de dependência inexistente: " ++ show badId)
 
 -- | IDs de dependência que não correspondem a nenhuma tarefa existente.
 missingDependencies :: [TaskId] -> [Task] -> [TaskId]
-missingDependencies depIds allTasks =
-  filter (\depId -> isNothing (findTaskById depId allTasks)) depIds
+missingDependencies depIds allTasks = filter missing depIds
+  where
+    missing depId =
+      case findTaskById depId allTasks of
+        Nothing -> True
+        Just _ -> False
 
 -- | Conta tarefas num estado específico percorrendo a lista com foldr.
 countByStatus :: TaskStatus -> [Task] -> Int
@@ -325,13 +318,6 @@ countByStatus status = foldr countMatching 0
     countMatching task count
       | taskStatus task == status = count + 1
       | otherwise = count
-
--- | Soma as prioridades das tarefas (escala de 1 a 4) usando foldr.
-totalPriorityScore :: [Task] -> Int
-totalPriorityScore = foldr addPriorityScore 0
-  where
-    addPriorityScore :: Task -> Int -> Int
-    addPriorityScore task total = taskPriority task + total
 
 -- Recursão justificada #1: progresso de projeto -------------------------------
 
@@ -354,22 +340,17 @@ countDoneAndTotal (t:ts) =
         then (done + 1, total + 1)
         else (done, total + 1)
 
--- Recursão justificada #3: verificação de bloqueios ---------------------------
+-- Verificação de bloqueios ---------------------------------------------------
 
 -- | Dependências da tarefa que ainda não estão satisfeitas, pela ordem declarada.
 --   Uma dependência conta como satisfeita se existir na lista e estiver 'Done'.
---   Recursão estrutural sobre a lista de IDs (percorre uma vez, sem inverter).
 pendingDependencies :: Task -> [Task] -> [TaskId]
-pendingDependencies task allTasks = pending (taskDependsOn task)
+pendingDependencies task allTasks = filter unsatisfied (taskDependsOn task)
   where
-    pending [] = []
-    pending (depId : depIds)
-      | satisfied depId = pending depIds
-      | otherwise = depId : pending depIds
-
-    satisfied depId = isDone (findTaskById depId allTasks)
-    isDone Nothing = False
-    isDone (Just dep) = taskStatus dep == Done
+    unsatisfied depId =
+      case findTaskById depId allTasks of
+        Just dep -> taskStatus dep /= Done
+        Nothing -> True
 
 -- | Uma tarefa está bloqueada quando tem pelo menos uma dependência por satisfazer.
 --   Uma tarefa que não existe não está bloqueada.
@@ -379,9 +360,12 @@ isBlocked tid allTasks = blocked (findTaskById tid allTasks)
     blocked Nothing = False
     blocked (Just task) = not (null (pendingDependencies task allTasks))
 
--- | Busca auxiliar por TaskId numa lista de tarefas (recursiva)
+-- | Busca auxiliar por TaskId numa lista de tarefas.
 findTaskById :: TaskId -> [Task] -> Maybe Task
-findTaskById tid = find ((== tid) . taskId)
+findTaskById _ [] = Nothing
+findTaskById tid (task : rest)
+  | taskId task == tid = Just task
+  | otherwise = findTaskById tid rest
 
 -- Formatação pura -------------------------------------------------------------
 

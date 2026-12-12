@@ -4,7 +4,7 @@ Description : Suite de testes do núcleo funcional (Domain e Reports)
 
 A suite está organizada por assunto: cada 'TestCase' junta as asserções que
 testam a mesma coisa (consultas, filtros, transições, agregações, progresso,
-bloqueios, formatação, pipelines, relatório e dados do 'Seed').
+bloqueios, formatação, relatório, parsing, persistência e dados do 'Seed').
 
 Cobrimos três tipos de situação, como a Fase 2 pede:
 - casos normais: a operação devolve o resultado esperado;
@@ -133,12 +133,12 @@ testTransicoes = TestCase $ do
     (Left "Transição de estado inválida: Review -> InProgress")
     (Domain.transitionTask (testTaskTodo { taskStatus = Review }) InProgress)
 
-  -- Contagem de todas as combinações possíveis. 'minBound' e 'maxBound'
-  -- funcionam porque 'TaskStatus' deriva 'Enum' e 'Bounded', por isso
-  -- @[minBound .. maxBound]@ dá os quatro estados. São 4 x 4 = 16 pares e
-  -- apenas os 3 de avanço são aceites, logo 13 têm de devolver 'Left'.
-  -- Contamos com 'isLeft' em vez de listar as 13 mensagens uma a uma.
-  let states = [minBound .. maxBound] :: [TaskStatus]
+  -- Contagem de todas as combinações possíveis. Os quatro estados são
+  -- enumerados explicitamente para não depender de 'Enum'/'Bounded'.
+  -- São 4 x 4 = 16 pares e apenas os 3 de avanço são aceites, logo 13 têm
+  -- de devolver 'Left'. Contamos com 'isLeft' em vez de listar as 13
+  -- mensagens uma a uma.
+  let states = [ToDo, InProgress, Review, Done] :: [TaskStatus]
       results =
         [ Domain.transitionTask (testTaskTodo { taskStatus = from }) to
         | from <- states
@@ -177,19 +177,6 @@ testAgregacoes = TestCase $ do
   assertEqual "conta tarefas Done" 1 (Domain.countByStatus Done tasks)
   assertEqual "estado sem tarefas dá zero" 0 (Domain.countByStatus Review tasks)
   assertEqual "lista vazia dá zero" 0 (Domain.countByStatus Done [])
-
-  -- Prioridades 1 + 2 + 3 + 4 = 10. A lista vazia soma zero porque o
-  -- acumulador inicial do foldr é 0.
-  let prioridades =
-        [ testTaskTodo { taskPriority = 1 }
-        , testTaskTodo { taskPriority = 2 }
-        , testTaskTodo { taskPriority = 3 }
-        , testTaskTodo { taskPriority = 4 }
-        ]
-  assertEqual "soma as prioridades das quatro tarefas" 10
-    (Domain.totalPriorityScore prioridades)
-  assertEqual "lista vazia tem pontuação zero" 0
-    (Domain.totalPriorityScore [])
 
 -- Progresso de projeto --------------------------------------------------------
 
@@ -243,28 +230,6 @@ testFormatacao = TestCase $ do
   assertEqual "linha com responsável"
     "#2 Tarefa 2 | Done | prioridade: High | responsável: membro #1"
     (Reports.formatTaskLine (testTaskDone { taskAssignee = Just 1 }))
-
--- Pipelines de transformação --------------------------------------------------
-
-testPipelines :: Test
-testPipelines = TestCase $ do
-  let tasks = [testTaskTodo, testTaskDone]
-  -- map: mantém a ordem e o número de elementos.
-  assertEqual "taskTitles mantém a ordem" ["Tarefa 1", "Tarefa 2"]
-    (Domain.taskTitles tasks)
-  assertEqual "taskTitles de lista vazia" [] (Domain.taskTitles [])
-  -- map f . filter p: primeiro seleciona, depois transforma.
-  assertEqual "taskTitlesByStatus" ["Tarefa 2"] (Domain.taskTitlesByStatus Done tasks)
-  assertEqual "taskTitlesByStatus sem resultados" []
-    (Domain.taskTitlesByStatus Review tasks)
-
-  -- tasksOfMember aplica o mesmo filtro, mas ao projeto inteiro.
-  let mine1 = testTaskTodo { taskAssignee = Just 1 }
-      mine2 = testTaskDone { taskAssignee = Just 1 }
-      proj = testProject { projectTasks = [mine1, mine2] }
-  assertEqual "tasksOfMember percorre as tarefas do projeto" [mine1, mine2]
-    (Domain.tasksOfMember 1 proj)
-  assertEqual "membro sem tarefas" [] (Domain.tasksOfMember 2 proj)
 
 -- Relatório de projeto --------------------------------------------------------
 
@@ -334,7 +299,7 @@ testSeedCasosErro = TestCase $ do
   assertEqual "seed: Frank existe" (Just (Member 6 "Frank"))
     (Domain.findMember 6 projetoIncompleto)
   assertEqual "seed: membro sem tarefas" []
-    (Domain.tasksOfMember 6 projetoIncompleto)
+    (Domain.filterByAssignee 6 (projectTasks projetoIncompleto))
 
   -- Dependência apontada a um ID que não existe: a validação devolve Left e a
   -- tarefa conta como bloqueada.
@@ -546,7 +511,6 @@ tests = TestList
   , testProgresso
   , testBloqueios
   , testFormatacao
-  , testPipelines
   , testRelatorio
   , testSeedCasosNormais
   , testSeedCasosErro
