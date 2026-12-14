@@ -1,49 +1,68 @@
 cabal-version:       3.0
+-- Versão do formato deste ficheiro.
+-- Nome e versão do pacote.
 name:                gestor-de-projetos
 version:             0.1.0.0
+-- Resumo curto e descrição mais completa.
 synopsis:            Sistema de gestão de projetos, tarefas e sprints em Haskell
 description:         Aplicação de linha de comandos para gestão de projetos de desenvolvimento
                      de software, com modelação de domínio, núcleo funcional puro, persistência
                      e relatórios.
+-- Licença, autores e afins.
 license:             MIT
 license-file:        LICENSE
 author:              Francisco, Dalila, Duarte
 maintainer:          exemplo@universidade.pt
 category:            Application
+-- Sem scripts de compilação especiais.
 build-type:          Simple
+-- Ficheiros extra a incluir na distribuição.
 extra-source-files:  README.md
 
+-- Onde está o código-fonte (endereço de exemplo).
 source-repository head
   type:     git
   location: https://github.com/exemplo/gestor-de-projetos
 
+-- Opções partilhadas pelos três componentes, para não as repetir.
 common common-opts
+  -- Norma da linguagem.
   default-language:    Haskell2010
+  -- Ativa muitos avisos, para apanhar problemas cedo.
   ghc-options:         -Wall -Wcompat -Widentities -Wincomplete-record-updates
                        -Wincomplete-uni-patterns -Wmissing-export-lists
                        -Wmissing-home-modules -Wpartial-fields -Wredundant-constraints
 
+-- A biblioteca: toda a lógica da aplicação.
 library
   import:              common-opts
+  -- O código está na pasta src.
   hs-source-dirs:      src
+  -- Módulos que ficam disponíveis para o executável e os testes.
   exposed-modules:     Model
                      , Domain
                      , Parsing
                      , Persistence
                      , Reports
+  -- Dependências: a base e a biblioteca para ficheiros e pastas.
   build-depends:       base >= 4.14 && < 5
                      , directory
 
+-- O programa que se corre no terminal.
 executable gestor-de-projetos
   import:              common-opts
+  -- Vai buscar código às pastas app e data (onde está o Seed).
   hs-source-dirs:      app, data
   main-is:             Main.hs
   other-modules:       Seed
+  -- Depende da nossa própria biblioteca.
   build-depends:       base >= 4.14 && < 5
                      , gestor-de-projetos
 
+-- Os testes, que se correm com "cabal test".
 test-suite test-suite
   import:              common-opts
+  -- Tipo de teste: passa ou falha conforme o código de saída.
   type:                exitcode-stdio-1.0
   hs-source-dirs:      test, data
   main-is:             Spec.hs
@@ -51,4 +70,5 @@ test-suite test-suite
   build-depends:       base >= 4.14 && < 5
                      , gestor-de-projetos
                      , HUnit >= 1.6
+                     -- HUnit para os testes e directory para o ficheiro temporário.
                      , directory
